@@ -6,7 +6,7 @@ namespace fakes
 {
 namespace charger 
 {
-    void setConnectionStatus(app::can_utils::ChargerConnectedType status);
+    void setConnectionStatus(bool connected);
     void setCPDutyCycle(float duty_cycle);
     void setCPFrequency(float frequency);
 } // namespace charger 

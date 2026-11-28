@@ -5,22 +5,26 @@
 #include "test_fakes.hpp"
 #include "app_canRx.hpp"
 #include "app_canTx.hpp"
+#include "jobs.hpp"
 
 class AppChargerTest : public EcuTestBase
 {
   protected:
     void board_setup() override
     {
-        ClearElconFaults();
+        clearElconFaults();
         app::can_rx::Elcon_OutputCurrent_update(0.0f);
         app::can_rx::Elcon_OutputVoltage_update(0.0f);
 
         fakes::charger::setCPDutyCycle(0.0f);
         fakes::charger::setCPFrequency(0.0f);
+        fakes::charger::setConnectionStatus(false);
+
+        register_task(jobs_run100Hz_tick, 10);
     }
     void board_teardown() override {}
 
-    void ClearElconFaults()
+    void clearElconFaults()
     {
         app::can_rx::Elcon_HardwareFailure_update(false);
         app::can_rx::Elcon_ChargerOverTemperature_update(false);
@@ -66,7 +70,7 @@ TEST_F(AppChargerTest, get_fault_status_returns_all_elcon_fault_signals)
 
 TEST_F(AppChargerTest, fault_status_is_false_when_no_faults_are_active)
 {
-    ClearElconFaults();
+    clearElconFaults();
 
     const app::charger::ElconFaultStatus fault_status = app::charger::getFaultStatus();
 
@@ -75,7 +79,7 @@ TEST_F(AppChargerTest, fault_status_is_false_when_no_faults_are_active)
 
 TEST_F(AppChargerTest, getFaultStatus_returns_true_when_any_faults_are_active) 
 {
-        ClearElconFaults();
+        clearElconFaults();
         app::can_rx::Elcon_HardwareFailure_update(true);
 
         const app::charger::ElconFaultStatus fault_status = app::charger::getFaultStatus();
@@ -166,7 +170,7 @@ TEST_F(AppChargerTest, broadcastEvseStatus_writes_expected_can_tx_signals)
     fakes::charger::setCPDutyCycle(0.5f);
     fakes::charger::setCPFrequency(1000.0f);
 
-    app::charger::broadcastEvseStatus();
+    LetTimePass(10); // Allow the 100Hz tick to run and broadcast the status
 
     EXPECT_FLOAT_EQ(app::can_tx::BMS_EvseAvailableCurrent_get(), 30.0f);
     EXPECT_FLOAT_EQ(app::can_tx::BMS_EvseDutyCycle_get(), 0.5f);
@@ -178,7 +182,7 @@ TEST_F(AppChargerTest, broadcastEvseStatus_reports_zero_current_for_invalid_valu
     fakes::charger::setCPDutyCycle(0.0f);
     fakes::charger::setCPFrequency(0.0f);
 
-    app::charger::broadcastEvseStatus();
+    LetTimePass(10); // Allow the 100Hz tick to run and broadcast the status
 
     EXPECT_FLOAT_EQ(app::can_tx::BMS_EvseAvailableCurrent_get(), 0.0f);
     EXPECT_FLOAT_EQ(app::can_tx::BMS_EvseDutyCycle_get(), 0.0f);

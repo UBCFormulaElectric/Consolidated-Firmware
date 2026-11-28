@@ -6,12 +6,11 @@ namespace io::charger
 {
 
 /**
- * @brief Get the connection status of the EVSE CP PWM.
+ * @brief Check whether the EVSE is connected.
  *
- * @return ChargerConnectedType indicating whether the charger is
- *         connected to EVSE, wall, or disconnected.
+ * @return true if the EVSE is connected, false otherwise.
  */
-app::can_utils::ChargerConnectedType getConnectionStatus();
+bool isEvseConnected();
 
 /**
  * @brief Get the duty cycle of the Control Pilot (CP) signal.

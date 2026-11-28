@@ -3,14 +3,13 @@
 
 namespace io::charger
 {
-    static app::can_utils::ChargerConnectedType connection_status = 
-        app::can_utils::ChargerConnectedType::CHARGER_DISCONNECTED;
+    static bool connected = false;
     static float evse_duty_cycle = 0.0f;
     static float evse_frequency = 0.0f;
 
-    app::can_utils::ChargerConnectedType getConnectionStatus()
+    bool isEvseConnected()
     {
-        return connection_status;
+        return connected;
     }
     float getCPDutyCycle()
     {
@@ -24,9 +23,9 @@ namespace io::charger
 
 namespace fakes::charger
 {
-    void setConnectionStatus(app::can_utils::ChargerConnectedType status)
+    void setConnectionStatus(bool connected)
     {
-        io::charger::connection_status = status;
+        io::charger::connected = connected;
     }
     void setCPDutyCycle(float duty_cycle)
     {
