@@ -1,0 +1,10 @@
+[package]
+name = "decoder"
+version = { workspace = "true" }
+edition = { workspace = "true" }
+
+[[bin]]
+name = "decoder"
+path = "src/main.rs"
+
+[dependencies]
