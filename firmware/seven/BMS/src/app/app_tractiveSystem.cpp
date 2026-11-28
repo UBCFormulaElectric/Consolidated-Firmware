@@ -55,7 +55,7 @@ void broadcast()
         overcurrent_warning_timer.runIfCondition(current_out_of_range);
 
     const bool ts_overcurrent_warning = 
-        overcurrent_timer_state == Timer::TimerState::EXPIRED;    // might need fix to check for expired state instead?  
+        overcurrent_timer_state == Timer::TimerState::EXPIRED;
 
 
     // Broadcast all diagnostics over CAN 

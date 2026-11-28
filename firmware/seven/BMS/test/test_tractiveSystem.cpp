@@ -5,6 +5,7 @@
 #include "fakes/test_fakes_tractiveSystem.hpp"
 #include "app_canRx.hpp"
 #include "app_canTx.hpp"
+#include "jobs.hpp"
 
 class AppTractiveSystemTest : public EcuTestBase
 {
@@ -12,7 +13,7 @@ class AppTractiveSystemTest : public EcuTestBase
     void board_setup() override
     {
         fakes::ts::reset();
-        fakes::time::setTime(0);
+        register_task(jobs_run100Hz_tick, 10);
         app::ts::broadcast();
     }
     void board_teardown() override {}
@@ -62,9 +63,44 @@ TEST_F(AppTractiveSystemTest, broadcast_writes_voltage_current_power)
 {
     fakes::ts::setVoltage(400.0f);
     setCurrent(50.0f);
-    app::ts::broadcast();
+    LetTimePass(10);
 
     EXPECT_FLOAT_EQ(app::can_tx::BMS_TractiveSystemVoltage_get(), 400.0f);
     EXPECT_FLOAT_EQ(app::can_tx::BMS_TractiveSystemCurrent_get(), 50.0f);
     EXPECT_FLOAT_EQ(app::can_tx::BMS_TractiveSystemPower_get(), 20.0f); // 400 * 50 = 20000 W = 20 kW
+}
+
+TEST_F(AppTractiveSystemTest, broadcast_writes_sensor_ok_flags)
+{
+    fakes::ts::setVoltageSnsDiagState(true);
+    fakes::ts::setCurrentSnsDiagState(false);
+    LetTimePass(10);
+
+    EXPECT_TRUE(app::can_tx::BMS_VoltageSensorOk_get());
+    EXPECT_FALSE(app::can_tx::BMS_CurrentSensorOk_get());
+}
+
+// =============================================================================
+// overcurrent warning tests
+// =============================================================================
+TEST_F(AppTractiveSystemTest, overcurrent_warning_is_true_when_current_exceeds_threshold)
+{
+    setCurrent(MAX_TS_CHARGE_CURRENT_AMPS + 1.0f);
+
+    LetTimePass(TS_OVERCURRENT_DEBOUNCE_DURATION_MS);
+    EXPECT_FALSE(app::can_tx::BMS_Warning_TsOvercurrent_get());
+
+    LetTimePass(10); 
+    EXPECT_TRUE(app::can_tx::BMS_Warning_TsOvercurrent_get());
+
+    setCurrent(0.0f);
+    LetTimePass(10);
+    EXPECT_FALSE(app::can_tx::BMS_Warning_TsOvercurrent_get());
+}
+
+TEST_F(AppTractiveSystemTest, overcurrent_warning_sets_on_discharge_overcurrent)
+{
+    setCurrent(MAX_TS_DISCHARGE_CURRENT_AMPS - 1.0f);
+    LetTimePass(TS_OVERCURRENT_DEBOUNCE_DURATION_MS + 10);
+    EXPECT_TRUE(app::can_tx::BMS_Warning_TsOvercurrent_get());
 }
