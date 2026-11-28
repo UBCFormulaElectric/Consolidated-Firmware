@@ -2,7 +2,7 @@
 
 #include "ecuTestBase.hpp"
 #include "app_charger.hpp"
-#include "test_fakes.hpp"
+#include "test_fakes_charger.hpp"
 #include "app_canRx.hpp"
 #include "app_canTx.hpp"
 #include "jobs.hpp"
