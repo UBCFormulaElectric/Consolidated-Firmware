@@ -1,10 +1,12 @@
 [package]
 name = "decoder"
-version = { workspace = "true" }
-edition = { workspace = "true" }
+version = { workspace = true }
+edition = { workspace = true }
 
 [[bin]]
 name = "decoder"
 path = "src/main.rs"
 
 [dependencies]
+format = { workspace = true }
+pico-args = { workspace = true }

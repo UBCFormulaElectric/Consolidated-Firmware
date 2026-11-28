@@ -1,0 +1,8 @@
+[package]
+name = "cli"
+version = { workspace = true }
+edition = { workspace = true }
+
+[dependencies]
+pico-args = { workspace = true }
+thiserror = { workspace = true }

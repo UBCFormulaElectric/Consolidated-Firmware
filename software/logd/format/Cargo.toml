@@ -1,6 +1,6 @@
 [package]
 name = "format"
-version = { workspace = "true" }
-edition = { workspace = "true" }
+version = { workspace = true }
+edition = { workspace = true }
 
 [dependencies]
