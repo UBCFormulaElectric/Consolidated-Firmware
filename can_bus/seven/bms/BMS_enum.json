@@ -1,0 +1,13 @@
+{
+    "BMS_State": {
+    },
+    "ContactorState": {
+        "CONTACTOR_STATE_OPEN": 0,
+        "CONTACTOR_STATE_CLOSED": 1
+    },
+    "PrechargeTimeFailure": {
+        "NONE": 0,
+        "RISING_QUICKLY": 1,
+        "RISING_SLOWLY": 2
+    }
+}

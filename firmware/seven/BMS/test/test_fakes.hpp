@@ -16,4 +16,4 @@ namespace segments
 {
     void setPackVoltage(result<float> packVoltage);
 }
-}
+} // namespace fakes

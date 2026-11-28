@@ -1,6 +1,5 @@
 #include "test_fakes.hpp"
 
-
 #include "app_tractiveSystem.hpp"
 #include "app_segments.hpp"
 #include "io_irs.hpp"
@@ -16,36 +15,36 @@ namespace ts
     {
         return voltage;
     }
-}
+} // namespace ts
 
 namespace segments
 {
-namespace shared
-{
-    static result<float> packVoltage = 600.0f;
+    namespace shared
+    {
+        static result<float> packVoltage = 600.0f;
 
-    result<float> getPackVoltage(){
-        return packVoltage;
-    }
-}
-}
+        result<float> getPackVoltage()
+        {
+            return packVoltage;
+        }
+    } // namespace shared
+} // namespace segments
 
-}
+} // namespace app
 
 namespace io
 {
 
 namespace irs
 {
-    static auto negative_state  = app::can_utils::ContactorState::CONTACTOR_STATE_OPEN;
+    static auto negative_state = app::can_utils::ContactorState::CONTACTOR_STATE_OPEN;
 
     app::can_utils::ContactorState negativeState()
     {
         return negative_state;
     }
-}
-}
-
+} // namespace irs
+} // namespace io
 
 namespace fakes
 {

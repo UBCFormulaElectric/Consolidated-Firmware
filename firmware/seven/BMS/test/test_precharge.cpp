@@ -9,41 +9,13 @@
 using namespace app::can_utils;
 using namespace app::precharge;
 
-/*
-Getters in precharge: 
-
-// ts voltage
-app::ts::getVoltage();
-
-// pack voltage
-app::segments::shared::getPackVoltage().value();
-
-// air -
-io::irs::negativeState() == app::can_utils::ContactorState::CONTACTOR_STATE_OPEN)
-
-//precharge for charging
-set_precharge_for_charging{
-
-}
-
-
-
-- precharge failure state based on timings
-
-- fake accumulator voltage and ts voltage
-- feed into precharge functions
-
-- takes in as inputs : Air condiiton, accumulator and ts voltage
-
-- set TS voltage, use same getter to set
-
-*/
+// TO DO: CAN messages + JSON config
 
 class BmsPrechargeTest : public EcuTestBase
 {
   protected:
-    // Drives precharge into a start precondition: irs closed, TS voltage at 0, pack voltage 600V, precharge for charging
-    // Individual tests override whichever knobs they care about.
+    // Drives precharge into a start precondition: irs closed, TS voltage at 0, pack voltage 600V, precharge for
+    // charging Individual tests override whichever knobs they care about.
 
     bool for_charging = false;
 
@@ -59,9 +31,7 @@ class BmsPrechargeTest : public EcuTestBase
     }
 };
 
-
-//note: expected timing is 2700 ms base on RC curve. Lower bound timer is 50% of this, upper bound is 50% of this.
-//tests use +- 500s above upper bound and lower bound timer for logic.
+// note: expected timing is 2700 ms base on RC curve. Lower bound timer is 50% of this, upper bound is 50% of this.
 
 // not charging, upper bound timer expires (EXPIRED), Vts < Vthreshold (Vpack * 0.9) - FAILED
 TEST_F(BmsPrechargeTest, not_charging_ts_voltage_rising_slowly)
@@ -83,7 +53,7 @@ TEST_F(BmsPrechargeTest, charging_ts_voltage_rising_slowly)
     ASSERT_EQ(poll(true), State::FAILED);
 }
 
-//precharge not for charging, ts voltage rising too quickly (lower bound timer RUNNING), FAILED
+// precharge not for charging, ts voltage rising too quickly (lower bound timer RUNNING) - FAILED
 TEST_F(BmsPrechargeTest, not_charging_ts_voltage_rising_quickly)
 {
     StartOfPrecharge(false);
@@ -93,19 +63,17 @@ TEST_F(BmsPrechargeTest, not_charging_ts_voltage_rising_quickly)
     ASSERT_EQ(poll(false), State::FAILED);
 }
 
-//precharge for charging, ts voltage rising too quickly (lower bound timer RUNNING), SUCCESS
+// precharge for charging, ts voltage rising too quickly (lower bound timer RUNNING) - SUCCESS
 TEST_F(BmsPrechargeTest, charging_ts_voltage_rising_quickly)
 {
     StartOfPrecharge(false);
     LetTimePass(PRECHARGE_COMPLETION_LOWER_BOUND - 500);
     fakes::ts::setVoltage(550);
     LetTimePass(10);
-    ASSERT_EQ(poll(true), State::SUCCESS);  
+    ASSERT_EQ(poll(true), State::SUCCESS);
 }
 
-
-
-//AIR negative open, FAILED
+// AIR negative open - FAILED
 TEST_F(BmsPrechargeTest, air_negative_open)
 {
     StartOfPrecharge(false);
@@ -114,7 +82,7 @@ TEST_F(BmsPrechargeTest, air_negative_open)
     ASSERT_EQ(poll(false), State::FAILED);
 }
 
-//ts voltage < threshold voltage, lower bound timer hasn't expired, RUNNING
+// ts voltage < threshold voltage, lower bound timer hasn't expired - RUNNING
 TEST_F(BmsPrechargeTest, ts_under_threshold_and_running_lower_timer)
 {
     StartOfPrecharge(false);
@@ -124,7 +92,7 @@ TEST_F(BmsPrechargeTest, ts_under_threshold_and_running_lower_timer)
     ASSERT_EQ(poll(false), State::RUNNING);
 }
 
-//ts voltage < threshold voltage, upper bound timer hasn't expired, RUNNING
+// ts voltage < threshold voltage, upper bound timer hasn't expired - RUNNING
 TEST_F(BmsPrechargeTest, ts_under_threshold_and_running_upper_timer)
 {
     StartOfPrecharge(false);
@@ -134,8 +102,8 @@ TEST_F(BmsPrechargeTest, ts_under_threshold_and_running_upper_timer)
     ASSERT_EQ(poll(false), State::RUNNING);
 }
 
-// not charge, ts voltage > threshold voltage, low bound < timer < upper bound, SUCCESS
-TEST_F(BmsPrechargeTest, ts_>_threshold_and_running_upper_timer)
+// not charge, ts voltage > threshold voltage, low bound < timer < upper bound - SUCCESS
+TEST_F(BmsPrechargeTest, ts_ > _threshold_and_running_upper_timer)
 {
     StartOfPrecharge(false);
     LetTimePass(PRECHARGE_COMPLETION_LOWER_BOUND + 500);
@@ -144,8 +112,7 @@ TEST_F(BmsPrechargeTest, ts_>_threshold_and_running_upper_timer)
     ASSERT_EQ(poll(false), State::SUCCESS);
 }
 
-//TO DO: Critical Failure Tests
-
+// Critical Failure Test
 TEST_F(BmsPrechargeTest, critical_failure)
 {
     StartOfPrecharge(false);
@@ -153,34 +120,3 @@ TEST_F(BmsPrechargeTest, critical_failure)
     LetTimePass(PRECHARGE_COMPLETION_UPPER_BOUND * 5 + 2000);
     ASSERT_EQ(poll(false), State::FAILED_CRITICAL);
 }
-
-
-
-/*
-float ts_voltage 
-
-//bms/io
-io::ts::getVoltage(){
-
-}
-
-//fakes.cpp
-io::ts::getVoltage(){
-    return ts_voltage;
-}
-
-io::ts::setVoltage(){
-    ts_voltage = v
-}
-
-
-//tests
-io::ts::setVoltage(400)
-
-runTime()
-
-*/
-
-
-
-

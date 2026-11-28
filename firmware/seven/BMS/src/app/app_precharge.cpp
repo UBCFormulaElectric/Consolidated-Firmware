@@ -7,6 +7,7 @@
 #include "app_canAlerts.hpp"
 #include "io_irs.hpp"
 #include "io_semaphore.hpp"
+#include "app_canTx.hpp"
 
 namespace app::precharge
 {
@@ -58,19 +59,15 @@ State poll(bool precharge_for_charging)
 
     const float ts_voltage = app::ts::getVoltage();
 
-#ifdef TARGET_HV_SUPPLY
-#define HV_SUPPLY_VOLTAGE (588.0f) // Allows us to build without having to read pack voltage
-    const float threshold_voltage = HV_SUPPLY_VOLTAGE * PRECHARGE_ACC_V_THRESHOLD;
-#else // take semaphore to get voltage and calculate threshold V
     float threshold_voltage;
     {
         io::unique_semaphore s{ shared_lock };
         threshold_voltage = app::segments::shared::getPackVoltage().value() * PRECHARGE_ACC_V_THRESHOLD;
     }
-#endif
 
     // check if air negative open
-    const bool is_air_negative_open = (io::irs::negativeState() == app::can_utils::ContactorState::CONTACTOR_STATE_OPEN);
+    const bool is_air_negative_open =
+        (io::irs::negativeState() == app::can_utils::ContactorState::CONTACTOR_STATE_OPEN);
 
     // checks if timer has expired (and is still running), and updates
     const Timer::TimerState upper_bound_state = upper_bound_timer.updateAndGetState();
@@ -84,19 +81,27 @@ State poll(bool precharge_for_charging)
     const bool is_ts_rising_quickly =
         (ts_voltage > threshold_voltage) && (lower_bound_state == Timer::TimerState::RUNNING);
 
-    // For charging we only consider "rising slowly" as a fault; otherwise consider both.
-    bool has_precharge_fault =
-        precharge_for_charging ? is_ts_rising_slowly : (is_ts_rising_slowly || is_ts_rising_quickly);
+    // CAN message for precharge failure from rising slowly / quickly
+    // assuming I dont need to throw a new can msg here for AIR- open because we throw alert earlier
 
-    has_precharge_fault = has_precharge_fault || is_air_negative_open;
+    // should this just be 0,1,2. I made it get the enum value in case it changes
+    const app::can_utils::PrechargeTimeFailure precharge_failure =
+        is_ts_rising_slowly                                 ? app::can_utils::PrechargeTimeFailure::RISING_SLOWLY
+        : (is_ts_rising_quickly && !precharge_for_charging) ? app::can_utils::PrechargeTimeFailure::RISING_QUICKLY
+                                                            : app::can_utils::PrechargeTimeFailure::NONE;
+
+    app::can_tx::BMS_PrechargeFailureReason_set(precharge_failure);
+
+    // For charging we only consider "rising slowly" as a fault; otherwise consider both.
+    bool has_precharge_fault = is_air_negative_open     ? true
+                               : precharge_for_charging ? is_ts_rising_slowly
+                                                        : (is_ts_rising_slowly || is_ts_rising_quickly);
 
     if (has_precharge_fault)
-    {
         num_precharge_failures++;
-    }
 
     // if limit exceeded, CAN alert
-    precharge_limit_exceeded = (num_precharge_failures >= MAX_PRECHARGE_ATTEMPTS); //Where is this defined?
+    precharge_limit_exceeded = (num_precharge_failures >= MAX_PRECHARGE_ATTEMPTS);
     app::can_alerts::infos::CriticalPrechargeFailure_set(precharge_limit_exceeded);
 
     // Fault handle
