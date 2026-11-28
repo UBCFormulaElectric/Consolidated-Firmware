@@ -2,7 +2,7 @@
 
 #include "ecuTestBase.hpp"
 #include "app_tractiveSystem.hpp"
-#include "test_fakes.hpp"
+#include "fakes/test_fakes_tractiveSystem.hpp"
 #include "app_canRx.hpp"
 #include "app_canTx.hpp"
 
