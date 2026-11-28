@@ -1,33 +1,4 @@
 {
-    "LatchStatus": {
-        "msg_id": 410,
-        "cycle_time": 10,
-        "description": "Latched faults for the BMS",
-        "signals": {
-          "BmsCurrentlyOk": {
-            "bits": 1
-          },
-          "ImdCurrentlyOk": {
-            "bits": 1
-          },
-          "BspdCurrentlyOk": {
-            "bits": 1
-          },
-          "BmsLatchOk": {
-            "bits": 1
-          },
-          "ImdLatchOk": {
-            "bits": 1
-          },
-          "BspdLatchOk": {
-            "bits": 1
-          }
-        },
-        "data_capture": {
-          "telem_cycle_time": 100,
-          "log_cycle_time": 100
-        }
-      },
       "Contactors": {
         "msg_id": 411,
         "cycle_time": 10,
@@ -48,116 +19,14 @@
           "log_cycle_time": 100
         }
       },
-      "Charger": {
-        "msg_id": 412,
-        "cycle_time": 100,
-        "description": "Charger infomation for the BMS to broadcast to other boards",
-        "signals": {
-          "ChargerConnectedType": {
-            "enum": "ChargerConnectedType"
-          },
-          "ChargingDone": {
-            "bits": 1
-          },
-          "ChargingFaulted": {
-            "bits": 1
-          }
-        }
-      },
       "PrechargeFailure": {
       "msg_id": 413,
       "cycle_time": 100,
       "description": "BMS precharge relay time-based failure status",
       "signals": {
         "PrechargeFailureReason": {
-          "enum": "PrechargeTimeFailure"
+          "enum": "PrechargeFailure"
         }
       }
-    },
-      "TractiveSystem": {
-        "msg_id": 414,
-        "cycle_time": 10,
-        "description": "BMS Tractive System Data",
-        "signals": {
-          "TractiveSystemVoltage": {
-            "resolution": 0.1,
-            "min": 0,
-            "max": 600,
-            "unit": "V"
-          },
-          "TractiveSystemCurrent": {
-            "resolution": 0.1,
-            "signed": true,
-            "min": -300,
-            "max": 300,
-            "unit": "A"
-          },
-          "TractiveSystemPower": {
-            "resolution": 0.1,
-            "signed": true,
-            "min": -100,
-            "max": 100,
-            "unit": "kW"
-          },
-          "AvailablePower": {
-            "resolution": 1,
-            "min": 0,
-            "max": 100000,
-            "unit": "W"
-          },
-          "CurrentSensorOk": {
-            "bits": 1
-          },
-          "VoltageSensorOk": {
-            "bits": 1
-          }
-        },
-        "data_capture": {
-          "telem_cycle_time": 100,
-          "log_cycle_time": 100
-        }
-      },
-      "CellVoltageStats": {
-        "msg_id": 419,
-        "cycle_time": null,
-        "description": "Min/max cell voltage with segment + cell index",
-        "signals": {
-          "MinCellVoltage": {
-            "resolution": 0.001,
-            "min": 0,
-            "max": 5,
-            "unit": "V"
-          },
-          "MinCellVoltageSegment": {
-            "resolution": 1,
-            "min": 0,
-            "max": 9
-          },
-          "MinCellVoltageCell": {
-            "resolution": 1,
-            "min": 0,
-            "max": 13
-          },
-          "MaxCellVoltage": {
-            "resolution": 0.001,
-            "min": 0,
-            "max": 5,
-            "unit": "V"
-          },
-          "MaxCellVoltageSegment": {
-            "resolution": 1,
-            "min": 0,
-            "max": 9
-          },
-          "MaxCellVoltageCell": {
-            "resolution": 1,
-            "min": 0,
-            "max": 13
-          }
-        },
-        "data_capture": {
-          "telem_cycle_time": 100,
-          "log_cycle_time": 100
-        }
-      }
+    }
 }

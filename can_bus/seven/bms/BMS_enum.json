@@ -5,7 +5,7 @@
         "CONTACTOR_STATE_OPEN": 0,
         "CONTACTOR_STATE_CLOSED": 1
     },
-    "PrechargeTimeFailure": {
+    "PrechargeFailure": {
         "NONE": 0,
         "RISING_QUICKLY": 1,
         "RISING_SLOWLY": 2

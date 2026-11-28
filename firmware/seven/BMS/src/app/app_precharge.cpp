@@ -37,7 +37,7 @@ void restart()
     upper_bound_timer.restart();
 }
 
-State poll(bool precharge_for_charging)
+State poll()
 {
     // Cooldown timer cases first
     switch (cooldown_timer.updateAndGetState())
@@ -85,17 +85,18 @@ State poll(bool precharge_for_charging)
     // assuming I dont need to throw a new can msg here for AIR- open because we throw alert earlier
 
     // should this just be 0,1,2. I made it get the enum value in case it changes
-    const app::can_utils::PrechargeTimeFailure precharge_failure =
-        is_ts_rising_slowly                                 ? app::can_utils::PrechargeTimeFailure::RISING_SLOWLY
-        : (is_ts_rising_quickly && !precharge_for_charging) ? app::can_utils::PrechargeTimeFailure::RISING_QUICKLY
-                                                            : app::can_utils::PrechargeTimeFailure::NONE;
+
+    const app::can_utils::PrechargeFailure precharge_failure = app::can_utils::PrechargeFailure::NONE;
+
+    if (is_ts_rising_slowly)
+        precharge_failure = app::can_utils::PrechargeFailure::RISING_SLOWLY;
+    else if (is_ts_rising_quickly)
+        precharge_failure = app::can_utils::PrechargeFailure::RISING_QUICKLY;
 
     app::can_tx::BMS_PrechargeFailureReason_set(precharge_failure);
 
-    // For charging we only consider "rising slowly" as a fault; otherwise consider both.
-    bool has_precharge_fault = is_air_negative_open     ? true
-                               : precharge_for_charging ? is_ts_rising_slowly
-                                                        : (is_ts_rising_slowly || is_ts_rising_quickly);
+    if (is_air_negative_open)
+        bool has_precharge_fault = (is_air_negative_open || is_ts_rising_slowly || is_ts_rising_quickly);
 
     if (has_precharge_fault)
         num_precharge_failures++;
