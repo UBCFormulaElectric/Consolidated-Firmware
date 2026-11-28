@@ -3,5 +3,15 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
-echo "Downing Docker compose with $1"
-docker compose --env-file envs/common.env -f $1 down "${@:2}"
+if [ -n "$CONTAINER_RUNTIME" ]; then :
+elif command -v podman &> /dev/null; then
+    CONTAINER_RUNTIME=podman
+elif command -v docker &> /dev/null; then
+    CONTAINER_RUNTIME=docker
+else
+    echo "No container runtime found. Please install Docker or Podman."
+    exit 1
+fi
+
+echo "Downing $CONTAINER_RUNTIME compose with $1"
+$CONTAINER_RUNTIME compose --env-file envs/common.env -f $1 down "${@:2}"

@@ -1,7 +1,10 @@
-FROM rust:1.92.0 AS builder
+FROM rust:1.95.0 AS builder
 
 # Backend binary set up
 WORKDIR /backend
+
+ARG CARGO_BUILD_JOBS=2
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 
 RUN apt-get update && apt-get install -y \
     pkg-config \
@@ -23,9 +26,9 @@ ARG DOCKER_VERBOSITY
 
 # Build actual backend based on verbosity
 RUN case "$DOCKER_VERBOSITY" in \
-        VERBOSE) cargo build --release --features verbose ;; \
-        DEBUG)   cargo build --release --features debug ;; \
-        *)       cargo build --release ;; \
+    VERBOSE) cargo build --release --features verbose ;; \
+    DEBUG)   cargo build --release --features debug ;; \
+    *)       cargo build --release ;; \
     esac
 
 
