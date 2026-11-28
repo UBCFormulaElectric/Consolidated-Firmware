@@ -370,7 +370,7 @@ TEST_F(VCStateMachineTest, InverterRetryOneFaultedInverterFromInverterOn)
 
 TEST_F(VCStateMachineTest, InverterRetryOneFaultedInverterFromBmsOn)
 {
-    // GTEST_SKIP(); // Inverters are not retried in bms on
+    GTEST_SKIP(); // Inverters are not retried in bms on
     SetStateWithEntry(&app::states::bmsOn_state);
 
     app::can_rx::INVFL_bError_update(true);
@@ -452,7 +452,7 @@ TEST_F(VCStateMachineTest, InverterRetryTwoFaultsInARow)
     app::can_rx::INVFL_bError_update(true);
     LetTimePass(20);
 
-    ASSERT_STATE_EQ(app::states::inverter_fault_handling_state);
+    ASSERT_STATE_EQ(app::states::bmsOn_state);
     app::can_rx::INVFL_bError_update(false);
     LetTimePass(20);
     ASSERT_STATE_EQ(app::states::bmsOn_state);

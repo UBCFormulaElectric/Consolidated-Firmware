@@ -131,6 +131,8 @@ static bool is_lockout_code(const uint32_t code)
         case 2311u: // Controller enable (RF) is withdrawn internally (Encoder error)
         case 3871u: // Communication error with the supply
         case 1100u: // Short-circuit / overload digital outputs
+        case 1059u: // DC Bus Overvoltage
+        case 1040u: // Tripzone (Unidentified fault from overcurrent/overvoltage input, LV irregularities)
             return true;
         default:
             return false;

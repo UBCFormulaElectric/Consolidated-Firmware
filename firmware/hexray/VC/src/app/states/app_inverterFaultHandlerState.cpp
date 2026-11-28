@@ -16,7 +16,7 @@ namespace inverterFaultHandler
     {
         LOG_INFO("entering inverter fault handler state!");
 
-        can_tx::VC_State_set(VCState::VC_INVERTER_FAULT_HANDELER);
+        can_tx::VC_State_set(VCState::VC_INVERTER_FAULT_HANDLER);
         can_alerts::infos::InverterRetry_set(true);
     }
 

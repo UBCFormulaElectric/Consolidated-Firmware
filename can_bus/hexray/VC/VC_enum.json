@@ -9,7 +9,7 @@
         "VC_DRIVE_STATE": 6,
         "VC_DRIVE_WARNING_STATE": 7,
         "VC_FAULT_STATE": 8,
-        "VC_INVERTER_FAULT_HANDELER" : 9
+        "VC_INVERTER_FAULT_HANDLER" : 9
     },
     "VCInverterState": {
         "INV_SYSTEM_READY": 0,

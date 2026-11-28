@@ -87,8 +87,6 @@ void jobs_run100Hz_tick()
     }
 
     if (app::StateMachine::get_current_state() == &app::states::inverterOn_state ||
-        app::StateMachine::get_current_state() == &app::states::bmsOn_state ||
-        app::StateMachine::get_current_state() == &app::states::pcmOn_state ||
         app::StateMachine::get_current_state() == &app::states::hvInit_state ||
         app::StateMachine::get_current_state() == &app::states::hv_state ||
         app::StateMachine::get_current_state() == &app::states::drive_state ||
