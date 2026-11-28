@@ -34,7 +34,7 @@ static_assert(offsetof(Header, crc) == 3, "crc at offset 3");
 struct [[gnu::packed]] CanMsgBody
 {
     uint32_t can_id;
-    uint64_t time_offset;
+    uint64_t epoch;
     uint8_t  payload[64]; // payload at end so we can truncate
 };
 
@@ -56,7 +56,7 @@ struct [[gnu::packed]] TelemCanMsg : TelemMessage
 {
     CanMsgBody msg;
     TelemCanMsg() : TelemMessage(TelemMessageIds::CAN) {}
-    explicit TelemCanMsg(const io::CanMsg &rx_msg, uint64_t time_offset);
+    explicit TelemCanMsg(const io::CanMsg &rx_msg, uint64_t epoch);
 };
 
 struct [[gnu::packed]] BootInfo : TelemMessage

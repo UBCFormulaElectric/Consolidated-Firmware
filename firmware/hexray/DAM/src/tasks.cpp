@@ -288,11 +288,12 @@ void tasks_runCanTx(void *arg)
             continue;
         if (const auto &m = msg.value(); m.bus == app::can_utils::BusEnum::Bus_FDCAN)
         {
-            const auto res = fdcan1.fdcan_transmit(hw::CanMsg{
-                m.std_id,
-                m.dlc,
-                m.data,
-            });
+            const auto res = fdcan1.fdcan_transmit(
+                hw::CanMsg{
+                    m.std_id,
+                    m.dlc,
+                    m.data,
+                });
             LOG_IF_ERR(res);
         }
         else
