@@ -16,7 +16,7 @@ namespace
 {
 constexpr size_t P30B_SOC_N  = 21U;
 constexpr size_t P30B_TEMP_N = 4U;
-// static yawrate 
+// static yawrate
 
 // void estimate(float yaw_rate) {
 //     yawrate = yaw_rate;
