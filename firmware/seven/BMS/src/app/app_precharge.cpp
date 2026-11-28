@@ -101,7 +101,7 @@ State poll()
     if (has_precharge_fault)
         num_precharge_failures++;
 
-    // if limit exceeded, CAN alert
+    // if >= 3 failed precharge attempts, limit exceeded
     precharge_limit_exceeded = (num_precharge_failures >= MAX_PRECHARGE_ATTEMPTS);
     app::can_alerts::infos::CriticalPrechargeFailure_set(precharge_limit_exceeded);
 

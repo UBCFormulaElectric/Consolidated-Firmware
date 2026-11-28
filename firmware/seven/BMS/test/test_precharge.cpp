@@ -98,12 +98,12 @@ TEST_F(BmsPrechargeTest, ts_over_threshold_and_running_upper_timer)
     ASSERT_EQ(poll(), State::SUCCESS);
 }
 
-// Critical Failure Test
+// Critical Failure Test (3 times precharge failure)
 TEST_F(BmsPrechargeTest, critical_failure)
 {
     StartOfPrecharge();
     fakes::ts::setVoltage(0);
-    LetTimePass(PRECHARGE_COMPLETION_UPPER_BOUND * 5 + 2000);
+    LetTimePass(PRECHARGE_COMPLETION_UPPER_BOUND * 3 + 2000);
     ASSERT_EQ(app::can_alerts::infos::BMS_PrechargeFailureReason_get(), PrechargeFailure::RISING_SLOWLY);
     ASSERT_TRUE(app::can_alerts::infos::CriticalPrechargeFailure_get());
     ASSERT_EQ(poll(), State::FAILED_CRITICAL);
