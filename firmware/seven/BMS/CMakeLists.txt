@@ -178,6 +178,7 @@ elseif ("${TARGET}" STREQUAL "test")
             "seven_BMS_test"
             "${SRCS}"
             "${INCLUDE_DIRS}"
+            test/fakes/test_fakes_tractiveSystem.hpp
     )
 
     add_compile_definitions("seven_BMS_test" PRIVATE STM32H733Rx)
