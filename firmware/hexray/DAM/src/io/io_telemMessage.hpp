@@ -16,6 +16,12 @@ enum class TelemMessageIds : uint8_t
     BOOTINFO = 3,
 };
 
+struct TypeAndRebootCounts
+{
+    uint8_t telem_id_type : 3;
+    uint8_t reboot_count : 5;
+};
+
 struct [[gnu::packed]] Header
 {
     uint8_t  magic[2];
@@ -30,6 +36,7 @@ static_assert(sizeof(Header) == 7, "Header must be 7 bytes on the wire");
 static_assert(offsetof(Header, magic) == 0, "magic at offset 0");
 static_assert(offsetof(Header, payload_size) == 2, "payload_size at offset 2");
 static_assert(offsetof(Header, crc) == 3, "crc at offset 3");
+static_assert(sizeof(TypeAndRebootCounts) == 1, "type and reboot count bitfield totals 1 byte");
 
 struct [[gnu::packed]] CanMsgBody
 {
@@ -40,10 +47,12 @@ struct [[gnu::packed]] CanMsgBody
 
 struct [[gnu::packed]] TelemMessage
 {
-    Header          header;
-    TelemMessageIds identifier;
+    Header              header;
+    TypeAndRebootCounts identifier;
 
-    explicit TelemMessage(TelemMessageIds id) : header(), identifier(id) {}
+    explicit TelemMessage(TelemMessageIds id, uint8_t reboot_count)
+      : header(), identifier{ .telem_id_type = static_cast<uint8_t>(id), .reboot_count = reboot_count } {};
+    // identifier(id) {}
 
     [[nodiscard]] size_t                   wireSize() const { return sizeof(Header) + header.payload_size; }
     [[nodiscard]] std::span<const uint8_t> asBytes() const
