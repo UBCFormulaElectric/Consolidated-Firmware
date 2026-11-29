@@ -1,39 +1,45 @@
-use std::{
-    fs::{
-        File,
-        OpenOptions
-    },
-    io::{
-        self,
-        BufWriter,
-        Write
-    },
-    path::PathBuf
+use std::io::{
+    self,
+    Write
 };
 
-use format::Record;
+use format::{
+    Record,
+    RECORD_MAX_LEN
+};
 
-pub struct Logger {
-    dst: BufWriter<File>
+const DEFAULT_MAX: usize = 64 * 1024;
+
+pub struct Logger<W: Write> {
+    dst: W,
+    buf: Vec<u8>,
+    max_bytes: usize,
 }
 
-impl Logger {
-    pub fn new(path: &PathBuf) -> io::Result<Self> {
-        let f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)?;
-        // todo: do we want a bigger buffer size
-        // than the default (8 KiB)?
-        let dst = BufWriter::new(f);
-        Ok(Self{ dst })
+impl<W: Write> Logger<W> {
+    pub fn new(dst: W) -> Self {
+        Self::with_threshold(dst, DEFAULT_MAX)
+    }
+
+    pub fn with_threshold(dst: W, max_bytes: usize) -> Self {
+        Self {
+            dst,
+            buf: Vec::with_capacity(max_bytes + RECORD_MAX_LEN),
+            max_bytes
+        }
     }
 
     pub fn log(&mut self, r: &Record) -> io::Result<()> {
-        r.encode(&mut self.dst)
+        r.encode(&mut self.buf)?;
+        if self.buf.len() >= self.max_bytes {
+            self.flush()?;
+        }
+        Ok(())
     }
 
     pub fn flush(&mut self) -> io::Result<()> {
+        self.dst.write_all(&self.buf)?;
+        self.buf.clear();
         self.dst.flush()
     }
 }

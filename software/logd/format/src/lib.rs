@@ -6,6 +6,7 @@ use std::io::{
 
 pub const HEADER_LEN_BYTES: usize = 6;
 pub const CAN_FD_MAX_DLEN: usize = 64;
+pub const RECORD_MAX_LEN: usize = HEADER_LEN_BYTES + CAN_FD_MAX_DLEN;
 
 pub const FLAG_FD: u8 = 0x01;
 pub const FLAG_BRS: u8 = 0x02;

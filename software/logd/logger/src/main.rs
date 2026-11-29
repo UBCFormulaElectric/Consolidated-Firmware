@@ -1,5 +1,6 @@
 use std::{
     io,
+    fs::OpenOptions,
     path::PathBuf,
     process::ExitCode,
 };
@@ -53,7 +54,12 @@ fn parse_logger_args() -> Cli<Args> {
 fn run(args: &Args) -> io::Result<()> {
     let sock = CanFdSocket::open(&args.iname)?;
 
-    let mut logger = Logger::new(&args.outdir.join("test.log"))?;
+    let f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&args.outdir.join("test.log"))?;
+
+    let mut logger = Logger::new(f);
 
     loop {
         let r = match sock.read_frame()? {
