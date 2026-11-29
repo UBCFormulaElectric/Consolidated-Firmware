@@ -1,4 +1,7 @@
 #pragma once
+#include <array>
+#include <concepts>
+#include <cstdint>
 #include <cstring>
 
 #include "io_batteryMonitoring_datatypes.hpp"
@@ -6,6 +9,71 @@
 
 namespace io::batteryMonitoring
 {
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+
+/**
+ * @brief Gets the cell voltage
+ * @param request The voltage to read (ie: CELL1_V or PACK_V)
+ * @return The voltage on success, errorcode if messed up
+ */
+template <typename T>
+    requires(std::same_as<T, cellReading> || std::same_as<T, systemReading>)
+result<float> getVoltage(const T request);
+/**
+ * @brief Gets the current through pack
+ * @param void
+ * @return float value of current
+ */
+result<float> getCurrent();
+/**
+ * @brief Gets the temperature of the die 
+ * @param void
+ * @return float value of temperature
+ */
+result<float> getTemperature();
+/**
+ * @brief initialize configs on chip
+ * @param void
+ */
+result<void> init();
+/**
+ * @brief Reads a status register, the type picks which one
+ * @param T SafetyStatusA (cell over/undervoltage, overcurrent, short circuit), SafetyStatusB (temperature faults) or
+ * AlertStatus (latched alarms, ie: SSA, SSBC)
+ * @return the status bits on success, errorcode if messed up
+ */
+template <typename T> result<T> getStatus();
+/**
+ * @brief Reads the cell voltages captured when a COV/CUV fault fired
+ * @param request OV_SNAPSHOT or UV_SNAPSHOT
+ * @return Cell voltages in mV, indexed by the chip's cell inputs (1-5)
+ */
+result<std::array<uint16_t, 5>> getCellSnapshot(const snapshotReading request);
+/**
+ * @brief Gets the accumulated passed charge (upper 32 bits integer, lower 32 bits fractional, userAh)
+ * @param void
+ */
+result<uint64_t> getIntegratedCharge();
+/**
+ * @brief Gets the raw CC1 current reading
+ * @param void
+ * @return current in userA
+ */
+result<int16_t> getCC1Current();
+/**
+ * @brief ALERT pin ISR handler, flags that the chip raised an alert
+ * @param void
+ */
+void alertHandler();
+/**
+ * @brief Checks and clears the pending alert flag
+ * @param void
+ * @return true if an alert fired since the last call
+ */
+bool consumeAlertPending();
+
+#else
+
 result<void>                    Init();
 result<float>                   get_voltage_cell(CellReading cell);
 result<float>                   get_voltage_system(SystemReading system);
@@ -29,4 +97,5 @@ result<int16_t>     read_currentcc1();
 // result<uint32_t> raw_voltages_and_currents(CellNum cell, Measurement measurement_type);
 // result<void>     OTP(void);
 
+#endif
 } // namespace io::batteryMonitoring

@@ -19,7 +19,7 @@ constexpr float    CHARGE_THRESHOLD_LOW_V  = 16.0f;
 constexpr float    CHARGE_THRESHOLD_HIGH_V = 16.2f;
 
 auto     balance_state       = BalancingState::DISABLED;
-auto     balance_phase       = BalancingPhase::ODD;
+[[maybe_unused]] auto balance_phase = BalancingPhase::ODD;
 auto     charge_state        = ChargeState::STOPPED;
 uint16_t active_balance_mask = 0x0000;
 
@@ -65,7 +65,7 @@ MaxCell get_max(const std::array<result<float>, NUM_CELLS> &voltages)
  * @param voltages, min_cell, phase
  * @return uint16_t: the bit mask
  */
-uint16_t get_balance_mask(
+[[maybe_unused]] uint16_t get_balance_mask(
     const std::array<result<float>, NUM_CELLS> &voltages,
     const MinCell                              &min_cell,
     const BalancingPhase                        phase)
@@ -126,6 +126,9 @@ bool should_charge(const float pack_voltage, const MaxCell max_cell, const MinCe
 
 result<void> balancing_tick(const std::array<result<float>, NUM_CELLS> &voltages, const MinCell &min_cell)
 {
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+    return {};
+#else
     switch (balance_state)
     {
         case BalancingState::DISABLED:
@@ -162,6 +165,7 @@ result<void> balancing_tick(const std::array<result<float>, NUM_CELLS> &voltages
             break;
     }
     return {};
+#endif
 }
 } // namespace
 
@@ -174,7 +178,13 @@ result<void> init()
     if (!init_done)
     {
         for (int tries = 0; tries < 10 && !init_done; tries++)
+        {
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+            init_done = io::batteryMonitoring::init().has_value();
+#else
             init_done = io::batteryMonitoring::Init().has_value();
+#endif
+        }
 
         if (!init_done)
             return std::unexpected(ErrorCode::ERROR);
@@ -184,24 +194,42 @@ result<void> init()
 result<void> update()
 {
     // 1. Check for fault
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+    const auto safetyA_status = io::batteryMonitoring::getStatus<SafetyStatusA>();
+    const auto safetyB_status = io::batteryMonitoring::getStatus<SafetyStatusB>();
+#else
     const auto safetyA_status = io::batteryMonitoring::get_safety_alert_a();
     const auto safetyB_status = io::batteryMonitoring::get_safety_alert_b();
+#endif
 
     can_tx::VC_CELL_VOV_set(safetyA_status.has_value() && safetyA_status->bits.COV);
     can_tx::VC_CELL_VUV_set(safetyA_status.has_value() && safetyA_status->bits.CUV);
     can_tx::VC_ICOverTemperature_set(safetyB_status.has_value() && safetyB_status->bits.OTINT);
 
     // 2) event path only
-    if (io::batteryMonitoring::consume_alert_pending())
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+    const bool alert_pending = io::batteryMonitoring::consumeAlertPending();
+#else
+    const bool alert_pending = io::batteryMonitoring::consume_alert_pending();
+#endif
+    if (alert_pending)
     {
-        if (const auto alarm_status = io::batteryMonitoring::read_alarm_status();
-            alarm_status.has_value() && alarm_status->bits.SSA)
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+        const auto alarm_status = io::batteryMonitoring::getStatus<AlertStatus>();
+#else
+        const auto alarm_status = io::batteryMonitoring::read_alarm_status();
+#endif
+        if (alarm_status.has_value() && alarm_status->bits.SSA)
         {
             bool snapshot_valid = false;
             if (safetyA_status.has_value() && safetyA_status->bits.COV)
             {
-                if (const auto vov_snapshot = io::batteryMonitoring::get_voltage_OV(COV_SNAPSHOT);
-                    vov_snapshot.has_value())
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+                const auto vov_snapshot = io::batteryMonitoring::getCellSnapshot(OV_SNAPSHOT);
+#else
+                const auto vov_snapshot = io::batteryMonitoring::get_voltage_OV(COV_SNAPSHOT);
+#endif
+                if (vov_snapshot.has_value())
                 {
                     can_tx::VC_CELL1_VOVSnapshot_set(static_cast<float>(vov_snapshot.value()[0]) / 1000.0f);
                     can_tx::VC_CELL2_VOVSnapshot_set(static_cast<float>(vov_snapshot.value()[1]) / 1000.0f);
@@ -213,8 +241,12 @@ result<void> update()
 
             if (safetyA_status.has_value() && safetyA_status->bits.CUV)
             {
-                if (const auto vuv_snapshot = io::batteryMonitoring::get_voltage_UV(CUV_SNAPSHOT);
-                    vuv_snapshot.has_value())
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+                const auto vuv_snapshot = io::batteryMonitoring::getCellSnapshot(UV_SNAPSHOT);
+#else
+                const auto vuv_snapshot = io::batteryMonitoring::get_voltage_UV(CUV_SNAPSHOT);
+#endif
+                if (vuv_snapshot.has_value())
                 {
                     can_tx::VC_CELL1_VUVSnapshot_set(static_cast<float>(vuv_snapshot.value()[0]) / 1000.0f);
                     can_tx::VC_CELL2_VUVSnapshot_set(static_cast<float>(vuv_snapshot.value()[1]) / 1000.0f);
@@ -229,21 +261,29 @@ result<void> update()
     }
 
     // 2. Read voltages and currents
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+    const auto cell1_voltage = io::batteryMonitoring::getVoltage(CELL1_V);
+    const auto cell2_voltage = io::batteryMonitoring::getVoltage(CELL2_V);
+    const auto cell3_voltage = io::batteryMonitoring::getVoltage(CELL3_V);
+    const auto cell4_voltage = io::batteryMonitoring::getVoltage(CELL4_V);
+    const auto pack_voltage  = io::batteryMonitoring::getVoltage(PACK_V);
+    const auto load_voltage  = io::batteryMonitoring::getVoltage(LOAD_V);
+    const auto current       = io::batteryMonitoring::getCurrent();
+#else
     const auto cell1_voltage = io::batteryMonitoring::get_voltage_cell(CellReading::CELL1);
     const auto cell2_voltage = io::batteryMonitoring::get_voltage_cell(CellReading::CELL2);
     const auto cell3_voltage = io::batteryMonitoring::get_voltage_cell(CellReading::CELL3);
     const auto cell4_voltage = io::batteryMonitoring::get_voltage_cell(CellReading::CELL4);
+    const auto pack_voltage  = io::batteryMonitoring::get_voltage_system(SystemReading::PACK_V);
+    const auto load_voltage  = io::batteryMonitoring::get_voltage_system(SystemReading::LOAD_V);
+    const auto current       = io::batteryMonitoring::get_current();
+#endif
     const std::array<result<float>, NUM_CELLS> cell_voltages = { {
         cell1_voltage,
         cell2_voltage,
         cell3_voltage,
         cell4_voltage,
     } };
-
-    const auto pack_voltage = io::batteryMonitoring::get_voltage_system(SystemReading::PACK_V);
-    const auto load_voltage = io::batteryMonitoring::get_voltage_system(SystemReading::LOAD_V);
-
-    const auto current = io::batteryMonitoring::get_current();
 
     // 3. Balancing
     const MinCell min_cell = get_min(cell_voltages);
@@ -257,10 +297,12 @@ result<void> update()
     const uint16_t c4_mV   = static_cast<uint16_t>(cell4_voltage.value_or(0.0f) * 1000.0f);
     const uint16_t diff_mV = static_cast<uint16_t>(imbalance_magnitude * 1000.0f);
 
+#if !(defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD)
     if (const auto mask = io::batteryMonitoring::read_balancing_subcommand(); mask.has_value())
     {
         active_balance_mask = mask.value();
     }
+#endif
 
     // 4. Charging
     if (pack_voltage.has_value())

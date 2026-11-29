@@ -1,45 +1,11 @@
-
 #pragma once
 #include <array>
+#include <cstdint>
 
-// TEMPORARY...
-inline constexpr uint16_t REG_LOWER      = 0x3E;
-inline constexpr uint16_t REG_UPPER      = 0x3F;
-inline constexpr uint16_t REG_DATA       = 0x40;
-inline constexpr uint16_t REG_CHECKSUM   = 0x60;
-inline constexpr uint16_t REG_DATALENGTH = 0x61;
-inline constexpr uint8_t  SUBCOMMAND_BYTES = 4;
+// Temp
+#define REFACTORED_CODE_BUILD 1
 
-enum class CellReading : uint8_t
-{
-    CELL1 = 0x14,
-    CELL2 = 0x16,
-    CELL3 = 0x1A,
-    CELL4 = 0x1C
-};
-
-enum class SystemReading : uint8_t
-{
-    PACK_V = 0x36,
-    LOAD_V = 0x38
-};
-
-inline constexpr uint16_t CMD_GETCURRENT = 0x3A;
-inline constexpr uint16_t CMD_TEMPERATURE_IC = 0x68;
-
-// ---------------------------
-
-// Important for communication in regards to subcommands
-namespace Communications
-{
-inline constexpr uint16_t REG_LOWER      = 0x3E;
-inline constexpr uint16_t REG_UPPER      = 0x3F;
-inline constexpr uint16_t REG_DATA       = 0x40;
-inline constexpr uint16_t REG_CHECKSUM   = 0x60;
-inline constexpr uint16_t REG_DATALENGTH = 0x61;
-inline constexpr uint8_t  SUBCOMMAND_BYTES = 4;
-} // namespace Communications
-
+/* -------------------- Shared by both drivers ------------------------- */
 // Messages to the IC can be send/requested by either direct COMMANDs or SUBCOMMANDs
 /**
  * @brief The two types of messages
@@ -55,23 +21,7 @@ struct Address
     uint16_t code;
 };
 
-// Voltage Readings
-struct cellReading : Address
-{
-};
-inline constexpr cellReading CELL1_V = { { Action::COMMAND, 0x14 } };
-inline constexpr cellReading CELL2_V = { { Action::COMMAND, 0x16 } };
-inline constexpr cellReading CELL3_V = { { Action::COMMAND, 0x1A } };
-inline constexpr cellReading CELL4_V = { { Action::COMMAND, 0x1C } };
-
-struct systemReading : Address
-{
-};
-inline constexpr systemReading PACK_V = { { Action::COMMAND, 0x36 } };
-inline constexpr systemReading LOAD_V = { { Action::COMMAND, 0x38 } };
-
-inline constexpr Address CURRENT_A = { Action::COMMAND, 0x3A };
-inline constexpr Address DIE_TEMPERATURE_C = { Action::COMMAND, 0x68 };
+inline constexpr uint32_t RETRIES          = 20;
 
 // Initialization requirements
 union ControlStatus
@@ -113,13 +63,6 @@ union BatteryStatus
     uint16_t raw_value;
     static_assert(sizeof(bits) == sizeof(raw_value));
 };
-inline constexpr Address EXIT_DEEPSLEEP = { Action::SUBCOMMAND, 0x000E };
-inline constexpr Address EXIT_SLEEP = { Action::SUBCOMMAND, 0x009A };
-inline constexpr Address CONFIG_UPDATE = { Action::SUBCOMMAND, 0x0090 };
-inline constexpr Address CONFIG_EXIT = { Action::SUBCOMMAND, 0x0092 };
-
-// Internal Configurations
-inline constexpr Address MODE_VCELL = { Action::SUBCOMMAND, 0x9304 };
 
 // Protections Firing
 union SafetyStatusA
@@ -147,7 +90,7 @@ union SafetyStatusB
         uint8_t UTD : 1; // Undertemperature in Discharge
         uint8_t UTINT : 1; // Internal Die Undertemperature
         uint8_t RSVD : 1; // Reserved
-        uint8_t OTC : 1; // Internal Die Overtemperature
+        uint8_t OTC : 1; // Overtemperature in Charge
         uint8_t OTD : 1; // Overtemperature in Discharge
         uint8_t OTINT : 1; // Internal Die Overtemperature
         uint8_t OTF : 1; // FET Overtemperature
@@ -155,8 +98,6 @@ union SafetyStatusB
     uint8_t raw_status;
     static_assert(sizeof(bits) == sizeof(raw_status));
 };
-
-// inline constexpr Address SAFETYSTATUS_C = { Action::COMMAND, 0x07 };
 
 // Balancing cell bitmask
 enum class CellBalance_BitMask : uint16_t
@@ -166,6 +107,150 @@ enum class CellBalance_BitMask : uint16_t
     CELL3 = 0x0008, // 1000
     CELL4 = 0x0010, // 00010000
 };
+
+union AlertStatus
+{
+    static constexpr Address ADDR = { Action::COMMAND, 0x62 };
+    struct __attribute__((packed))
+    {
+        uint16_t WAKE : 1;
+        uint16_t ADSCAN : 1;
+        uint16_t CB : 1;
+        uint16_t FUSE : 1;
+        uint16_t SHUTV : 1;
+        uint16_t XDSG : 1;
+        uint16_t XCHG : 1;
+        uint16_t FULLSCAN : 1;
+
+        uint16_t RSVD : 1;
+        uint16_t INITCOMP : 1;
+        uint16_t INITSTART : 1;
+        uint16_t MSK_PFALERT : 1;
+        uint16_t MSK_SFALERT : 1; // This bit is set when a safety alert is triggered
+        uint16_t PF : 1;
+        uint16_t SSA : 1;  // This bit is set when a bit is set in Safety Status A().
+        uint16_t SSBC : 1; // This bit is set when a bit is set in Safety Status B() or Safety Status C().
+    } bits;
+    uint16_t raw_value;
+    static_assert(sizeof(bits) == sizeof(raw_value));
+};
+
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+// Important for communication in regards to subcommands
+namespace Communications
+{
+inline constexpr uint16_t REG_LOWER      = 0x3E;
+inline constexpr uint16_t REG_UPPER      = 0x3F;
+inline constexpr uint16_t REG_DATA       = 0x40;
+inline constexpr uint16_t REG_CHECKSUM   = 0x60;
+inline constexpr uint16_t REG_DATALENGTH = 0x61;
+inline constexpr uint8_t  SUBCOMMAND_BYTES = 4;
+} // namespace Communications
+
+// Voltage Readings
+struct cellReading : Address
+{
+};
+inline constexpr cellReading CELL1_V = { { Action::COMMAND, 0x14 } };
+inline constexpr cellReading CELL2_V = { { Action::COMMAND, 0x16 } };
+inline constexpr cellReading CELL3_V = { { Action::COMMAND, 0x1A } };
+inline constexpr cellReading CELL4_V = { { Action::COMMAND, 0x1C } };
+
+struct systemReading : Address
+{
+};
+inline constexpr systemReading PACK_V = { { Action::COMMAND, 0x36 } };
+inline constexpr systemReading LOAD_V = { { Action::COMMAND, 0x38 } };
+
+inline constexpr Address CURRENT_A = { Action::COMMAND, 0x3A };
+inline constexpr Address DIE_TEMPERATURE_C = { Action::COMMAND, 0x68 };
+
+inline constexpr Address EXIT_DEEPSLEEP = { Action::SUBCOMMAND, 0x000E };
+inline constexpr Address EXIT_SLEEP = { Action::SUBCOMMAND, 0x009A };
+inline constexpr Address CONFIG_UPDATE = { Action::SUBCOMMAND, 0x0090 };
+inline constexpr Address CONFIG_EXIT = { Action::SUBCOMMAND, 0x0092 };
+
+inline constexpr Address RESET_PASSQ = { Action::SUBCOMMAND, 0x0082 }; // Resets the accumulated charge and timer
+
+// Internal Configurations
+inline constexpr Address MODE_VCELL = { Action::SUBCOMMAND, 0x9304 };
+
+// Protection Configurations [Section 13.3]
+inline constexpr Address ALERT_PIN_CONFIG      = { Action::SUBCOMMAND, 0x92FC };
+inline constexpr Address MFG_STATUS_CONFIG     = { Action::SUBCOMMAND, 0x9343 };
+inline constexpr Address ENABLED_PROTECTIONS_A = { Action::SUBCOMMAND, 0x9261 };
+inline constexpr Address PF_ALERT_MASK_A       = { Action::SUBCOMMAND, 0x92C4 };
+inline constexpr Address PF_ALERT_MASK_B       = { Action::SUBCOMMAND, 0x92C5 };
+inline constexpr Address SF_ALERT_MASK_A       = { Action::SUBCOMMAND, 0x926F };
+inline constexpr Address SF_ALERT_MASK_B       = { Action::SUBCOMMAND, 0x9270 };
+inline constexpr Address COV_THRESHOLD         = { Action::SUBCOMMAND, 0x9278 };
+inline constexpr Address CUV_THRESHOLD         = { Action::SUBCOMMAND, 0x9275 };
+inline constexpr Address DEFAULT_ALARM_MASK    = { Action::SUBCOMMAND, 0x926D };
+
+// FET Configurations [Sections 13.3.3, 13.3.6]
+inline constexpr Address CHG_PUMP_CONTROL     = { Action::SUBCOMMAND, 0x9309 };
+inline constexpr Address CHG_FET_PROTECTIONS_A = { Action::SUBCOMMAND, 0x9265 };
+inline constexpr Address CHG_FET_PROTECTIONS_B = { Action::SUBCOMMAND, 0x9266 };
+inline constexpr Address CHG_FET_PROTECTIONS_C = { Action::SUBCOMMAND, 0x9267 };
+inline constexpr Address DSG_FET_PROTECTIONS_A = { Action::SUBCOMMAND, 0x9269 };
+inline constexpr Address DSG_FET_PROTECTIONS_B = { Action::SUBCOMMAND, 0x926A };
+inline constexpr Address DSG_FET_PROTECTIONS_C = { Action::SUBCOMMAND, 0x926B };
+
+// Additional Measurements [Section 4]
+inline constexpr Address MEASUREMENTS_A = { Action::SUBCOMMAND, 0x0075 };
+inline constexpr Address MEASUREMENTS_B = { Action::SUBCOMMAND, 0x0076 };
+
+// Cell voltages captured when a COV/CUV fault fires
+struct snapshotReading : Address
+{
+};
+inline constexpr snapshotReading OV_SNAPSHOT = { { Action::SUBCOMMAND, 0x0081 } };
+inline constexpr snapshotReading UV_SNAPSHOT = { { Action::SUBCOMMAND, 0x0080 } };
+
+// Calibration
+inline constexpr Address CC_GAIN           = { Action::SUBCOMMAND, 0x91A8 };
+inline constexpr Address CAPACITY_GAIN     = { Action::SUBCOMMAND, 0x91AC };
+
+// Pins
+inline constexpr Address TS1_CONFIG        = { Action::SUBCOMMAND, 0x92FD };
+
+// Protections
+inline constexpr Address ENABLED_PROTECTIONS_B = { Action::SUBCOMMAND, 0x9262 };
+inline constexpr Address OCC_THRESHOLD     = { Action::SUBCOMMAND, 0x9280 }; // 2 mV/LSB
+inline constexpr Address OCD1_THRESHOLD    = { Action::SUBCOMMAND, 0x9282 }; // 2 mV/LSB
+inline constexpr Address OCD2_THRESHOLD    = { Action::SUBCOMMAND, 0x9284 }; // 2 mV/LSB
+inline constexpr Address SCD_THRESHOLD     = { Action::SUBCOMMAND, 0x9286 };
+
+// FETs
+inline constexpr Address FET_OPTIONS       = { Action::SUBCOMMAND, 0x9308 };
+inline constexpr Address FET_STATUS        = { Action::COMMAND,    0x7F };
+inline constexpr Address ALL_FETS_ON       = { Action::SUBCOMMAND, 0x0096 };
+
+#else
+/* -------------------- Old driver ------------------------- */
+inline constexpr uint16_t REG_LOWER      = 0x3E;
+inline constexpr uint16_t REG_UPPER      = 0x3F;
+inline constexpr uint16_t REG_DATA       = 0x40;
+inline constexpr uint16_t REG_CHECKSUM   = 0x60;
+inline constexpr uint16_t REG_DATALENGTH = 0x61;
+inline constexpr uint8_t  SUBCOMMAND_BYTES = 4;
+
+enum class CellReading : uint8_t
+{
+    CELL1 = 0x14,
+    CELL2 = 0x16,
+    CELL3 = 0x1A,
+    CELL4 = 0x1C
+};
+
+enum class SystemReading : uint8_t
+{
+    PACK_V = 0x36,
+    LOAD_V = 0x38
+};
+
+inline constexpr uint16_t CMD_GETCURRENT = 0x3A;
+inline constexpr uint16_t CMD_TEMPERATURE_IC = 0x68;
 
 // TODO: Protection stuff
 struct ProtectionStatus
@@ -186,8 +271,6 @@ inline constexpr uint16_t COMM_TYPE = 0x9239;
 
 // Vcell Mode
 inline constexpr uint16_t VCELL_MODE = 0x9304;
-
-inline constexpr uint32_t RETRIES          = 20;
 
 // DEEPSLEEP/SLEEP Checks
 inline constexpr uint16_t CMD_CONTROL_STATUS    = 0x00;
@@ -269,31 +352,6 @@ inline constexpr uint16_t SECURITY_UNSEAL_SECOND = 0x3672;
 inline constexpr uint16_t FULL_ACCESS_EDIT       = 0x925D;
 inline constexpr uint16_t SECURITY_FULLACESS     = 0xFFFF;
 
-union AlertStatus
-{
-    struct __attribute__((packed))
-    {
-        uint16_t WAKE : 1;
-        uint16_t ADSCAN : 1;
-        uint16_t CB : 1;
-        uint16_t FUSE : 1;
-        uint16_t SHUTV : 1;
-        uint16_t XDSG : 1;
-        uint16_t XCHG : 1;
-        uint16_t FULLSCAN : 1;
-
-        uint16_t RSVD : 1;
-        uint16_t INITCOMP : 1;
-        uint16_t INITSTART : 1;
-        uint16_t MSK_PFALERT : 1;
-        uint16_t MSK_SFALERT : 1; // This bit is set when a safety alert is triggered
-        uint16_t PF : 1;
-        uint16_t SSA : 1;  // This bit is set when a bit is set in Safety Status A().
-        uint16_t SSBC : 1; // This bit is set when a bit is set in Safety Status B() or Safety Status C().
-    } bits;
-    uint16_t raw_value;
-    static_assert(sizeof(bits) == sizeof(raw_value));
-};
 union CUV
 {
     typedef struct __attribute__((packed))
@@ -321,3 +379,5 @@ union COV
     std::array<uint8_t, 32> snapshot_overvoltages;
 
 };
+
+#endif // defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
