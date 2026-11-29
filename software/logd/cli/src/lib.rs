@@ -1,8 +1,14 @@
+use std::{
+    ffi::OsString,
+    process::ExitCode
+};
+
+
 use pico_args::Arguments;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
-pub enum CliError {
+enum CliError {
     #[error("unused args: {0:?}")]
     UnusedArgs(Vec<OsString>),
     #[error(transparent)]
@@ -10,12 +16,12 @@ pub enum CliError {
 }
 
 #[derive(Debug)]
-pub enum Parsed<T> {
+enum Parsed<T> {
     Args(T),
     Help
 }
 
-pub fn parse_with<T, F>(extract: F) -> Result<Parsed, CliError>
+fn parse_with<T, F>(extract: F) -> Result<Parsed<T>, CliError>
     where F: FnOnce(&mut Arguments) -> Result<T, pico_args::Error>
 {
     let mut pargs = Arguments::from_env();
@@ -37,4 +43,26 @@ pub fn parse_with<T, F>(extract: F) -> Result<Parsed, CliError>
     }
 
     Ok(Parsed::Args(args))
+}
+
+#[derive(Debug)]
+pub enum Cli<T> {
+    Run(T),
+    Exit(ExitCode)
+}
+
+pub fn parse_args<T, F>(help: &str, extract: F) -> Cli<T>
+    where F: FnOnce(&mut Arguments) -> Result<T, pico_args::Error>
+{
+    match parse_with(extract) {
+        Ok(Parsed::Args(a)) => Cli::Run(a),
+        Ok(Parsed::Help) => {
+            print!("{help}");
+            Cli::Exit(ExitCode::SUCCESS)
+        },
+        Err(e) => {
+            eprintln!("error: {e}");
+            Cli::Exit(ExitCode::FAILURE)
+        },
+    }
 }

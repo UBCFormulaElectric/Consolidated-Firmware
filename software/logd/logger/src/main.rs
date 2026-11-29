@@ -15,7 +15,10 @@ use socketcan::{
 mod logger;
 
 use logger::Logger;
-use cli::parse_with;
+use cli::{
+    parse_args,
+    Cli
+};
 use format::{
     Record,
     FLAG_FD,
@@ -38,8 +41,8 @@ struct Args {
     outdir: PathBuf,
 }
 
-fn parse_args() -> Result<Args, pico_args::Error> {
-    parse_with(HELP, |a| {
+fn parse_logger_args() -> Cli<Args> {
+    parse_args(HELP, |a| {
         Ok(Args {
             iname: a.value_from_str(["-i", "--iname"])?,
             outdir: a.value_from_str(["-o", "--outdir"])?,
@@ -64,15 +67,15 @@ fn run(args: &Args) -> io::Result<()> {
                     flags |= FLAG_EFI;
                 }
                 Record::new(f.id_word(), flags, f.data()).unwrap()
-            }
+            },
             CanAnyFrame::Normal(f) => {
                 println!("Classical frame: id={:#x} data={:02x?}", f.raw_id(), f.data());
                 Record::new(f.id_word(), 0, f.data()).unwrap()
-            }
+            },
             _ => {
                 eprintln!("Foreign frame");
                 Record::new(0, 0, &[0]).unwrap()
-            }
+            },
         };
 
         logger.log(&r)?;
@@ -82,11 +85,10 @@ fn run(args: &Args) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
-    let args = parse_args()
-        .unwrap_or_else(|e| {
-            eprintln!("error: {}", e);
-            return ExitCode::FAILURE;
-        });
+    let args = match parse_logger_args() {
+        Cli::Run(a) => a,
+        Cli::Exit(code) => return code,
+    };
 
     // todo: check if interface is up?
     // todo: and if the outdir exists
@@ -94,10 +96,10 @@ fn main() -> ExitCode {
     println!("{}", args.iname);
     println!("{}", args.outdir.display());
 
-    run(&args).unwrap_or_else(|e| {
-        eprintln!("error: {}", e);
+    if let Err(e) = run(&args) {
+        eprintln!("error: {e}");
         return ExitCode::FAILURE;
-    });
+    }
 
     ExitCode::SUCCESS
 }
