@@ -12,10 +12,10 @@ namespace app::controls::reference::yaw_rate
 
 // Configuration
 static constexpr app::PID::Config PID_YAW_RATE_config{
-    .Kp               = 9000.0f, // tuned on the driver_sim autocross lap (with W_R = 20 in the allocator)
-    .Ki               = 0.0f,
-    .Kd               = 0.0f,
-    .Kb               = 0.0f,
+    .base_gains{ .Kp = 9000.0f, // tuned on the driver_sim autocross lap (with W_R = 20 in the allocator)
+                 .Ki = 0.0f,
+                 .Kd = 0.0f,
+                 .Kb = 0.0f },
     .Kff              = 0.0f,
     .smoothing_coeff  = 0.0f,
     .out_max          = 0.0f,
