@@ -707,6 +707,20 @@
       }
     },
     {
+    "name": "Debug Tests: FSM (Seven)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceRoot}/build_fw_test/firmware/seven/FSM/seven_FSM_test",
+      "cwd": "${workspaceRoot}",
+      "preLaunchTask": "Build Tests: FSM (Seven)",
+      "linux": {
+        "MIMode": "gdb"
+      },
+      "osx": {
+        "MIMode": "lldb"
+      }
+    },
+    {
       "name": "Debug Tests: RSM (Hexray)",
       "type": "cppdbg",
       "request": "launch",
