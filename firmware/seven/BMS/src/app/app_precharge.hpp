@@ -43,7 +43,7 @@ enum class State
 // API (TO DO: CONFIRM)
 void  init();
 void  restart();
-State poll(bool precharge_for_charging);
+State poll();
 bool  limitExceeded();
 void  resetLimitExceeded();
 

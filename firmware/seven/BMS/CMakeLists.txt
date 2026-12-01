@@ -8,14 +8,14 @@ set(CUBEMX_INCLUDE_DIRS "${CMAKE_INCLUDE_CURRENT_DIR}/src/cubemx/Inc")
 
 # Task and Job level source file glob
 # TODO: Add project specific and shared sources used in project
-set(JOBS_SRC "${CMAKE_INCLUDE_CURRENT_DIR}/src/jobs.cpp")
-set(TASKS_SRC "${CMAKE_INCLUDE_CURRENT_DIR}/tasks.cpp")
+set(JOBS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/jobs.cpp")
+set(TASKS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/tasks.cpp")
 set(SYSTEM_SRCS ${JOBS_SRC} ${TASKS_SRC})
 set(SYSTEM_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/boot")
 
 # APP layer resources (shared + project specific APP code)
 # TODO: Add project specific and shared sources used in project
-file(GLOB_RECURSE APP_SRCS CONFIGURE_DEPENDS "{CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
+file(GLOB_RECURSE APP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
 set(APP_SHARED_SRCS
         "${SHARED_APP_INCLUDE_DIR_CPP}/app_timer.cpp"
         "${SHARED_APP_INCLUDE_DIR_CPP}/app_stateMachine.cpp"
@@ -27,13 +27,13 @@ set(APP_INCLUDE_DIRS
 
 # IO layer resources (shared + project specific IO code)
 # TODO: Add project specific and shared sources used in project
-file(GLOB_RECURSE IO_SRCS CONFIGURE_DEPENDS "{CMAKE_CURRENT_SOURCE_DIR}/src/io/*.cpp")
+file(GLOB_RECURSE IO_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/io/*.cpp")
 set(IO_SHARED_SRCS
         "${SHARED_IO_INCLUDE_DIR_CPP}/io_time.cpp"
         "${SHARED_IO_INCLUDE_DIR_CPP}/io_semaphore.cpp"
 )
 set(IO_INCLUDE_DIRS
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/io"
         "${SHARED_IO_INCLUDE_DIR}" "${SHARED_IO_INCLUDE_DIR_CPP}"
 )
 
@@ -166,8 +166,12 @@ if ("${TARGET}" STREQUAL "binary")
     endif ()
 
 elseif ("${TARGET}" STREQUAL "test")
-    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "CMAKE_CURRENT_SOURCE_DIR/test/*.cpp")
+    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp")
     set(FAKE_SRCS
+        "${SHARED_FAKES_DIR_CPP}/io_semaphore.cpp"
+        "${SHARED_FAKES_DIR_CPP}/io_notify.cpp"
+        "${SHARED_FAKES_DIR_CPP}/io_shdnLoopNode.cpp"
+        "${SHARED_FAKES_DIR_CPP}/io_time.cpp"
     )
     set(SRCS ${APP_SRCS} ${APP_SHARED_SRCS} ${JOBS_SRC} ${TEST_SRCS} ${FAKE_SRCS})
     set(INCLUDE_DIRS

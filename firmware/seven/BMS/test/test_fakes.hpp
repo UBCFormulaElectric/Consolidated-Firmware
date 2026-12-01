@@ -1,5 +1,6 @@
 #pragma once
 
+#include "util_errorCodes.hpp"
 #include "app_canUtils.hpp"
 
 namespace fakes
@@ -14,6 +15,6 @@ namespace ts
 }
 namespace segments
 {
-    void setPackVoltage(result<float> packVoltage);
+    void setPackVoltage(float packVoltage);
 }
 } // namespace fakes

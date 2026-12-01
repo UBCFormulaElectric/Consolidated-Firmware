@@ -68,7 +68,7 @@ namespace segments
 {
     void setPackVoltage(const float packVoltage)
     {
-        app::segments::shared::packVoltage = result<packVoltage>;
+        app::segments::shared::packVoltage = packVoltage;
     }
 } // namespace segments
 

@@ -86,7 +86,7 @@ State poll()
 
     // should this just be 0,1,2. I made it get the enum value in case it changes
 
-    const app::can_utils::PrechargeFailure precharge_failure = app::can_utils::PrechargeFailure::NONE;
+    app::can_utils::PrechargeFailure precharge_failure = app::can_utils::PrechargeFailure::NONE;
 
     if (is_ts_rising_slowly)
         precharge_failure = app::can_utils::PrechargeFailure::RISING_SLOWLY;
@@ -95,8 +95,7 @@ State poll()
 
     app::can_tx::BMS_PrechargeFailureReason_set(precharge_failure);
 
-    if (is_air_negative_open)
-        bool has_precharge_fault = (is_air_negative_open || is_ts_rising_slowly || is_ts_rising_quickly);
+    bool has_precharge_fault = (is_air_negative_open || is_ts_rising_slowly || is_ts_rising_quickly);
 
     if (has_precharge_fault)
         num_precharge_failures++;
