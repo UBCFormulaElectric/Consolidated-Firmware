@@ -4,5 +4,5 @@
 
 namespace app::ts
 {
-    float getVoltage();
+float getVoltage();
 }

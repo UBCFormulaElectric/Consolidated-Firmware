@@ -4,5 +4,5 @@
 
 namespace io::irs
 {
-    app::can_utils::ContactorState negativeState();
+app::can_utils::ContactorState negativeState();
 }

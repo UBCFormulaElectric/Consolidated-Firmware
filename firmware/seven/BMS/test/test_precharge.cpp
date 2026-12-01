@@ -14,12 +14,9 @@ using namespace app::precharge;
 class BmsPrechargeTest : public EcuTestBase
 {
   protected:
-    void board_setup() override 
-    {
-        register_task(jobs_run100Hz_tick, 10);
-    }
+    void board_setup() override { register_task(jobs_run100Hz_tick, 10); }
     void board_teardown() override {}
-    
+
     // Drives precharge into a start precondition: irs closed, TS voltage at 0, pack voltage 600V
     // Individual tests override whichever knobs they care about
 
@@ -105,7 +102,7 @@ TEST_F(BmsPrechargeTest, ts_over_threshold_and_running_upper_timer)
 }
 
 // Critical Failure Test (3 times precharge failure)
-// Time is 3 * Completion bound + 2 * cooldown (1000ms) + 100ms buffer 
+// Time is 3 * Completion bound + 2 * cooldown (1000ms) + 100ms buffer
 TEST_F(BmsPrechargeTest, critical_failure)
 {
     StartOfPrecharge();

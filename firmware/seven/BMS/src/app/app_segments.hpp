@@ -11,4 +11,4 @@ namespace shared
 {
     result<float> getPackVoltage();
 }
-}
+} // namespace app::segments
