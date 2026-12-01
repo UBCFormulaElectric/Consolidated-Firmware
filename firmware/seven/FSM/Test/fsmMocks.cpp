@@ -4,7 +4,7 @@
 
 namespace fakes::io // Set all the fake values using functions here
 {
-    
+
 namespace apps
 {
     static float primary_pressure = 0;
