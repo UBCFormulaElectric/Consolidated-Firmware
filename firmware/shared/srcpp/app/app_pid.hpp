@@ -2,19 +2,28 @@
 #include <cstdint>
 #include <algorithm>
 #include <cassert>
+#include <functional>
 
 namespace app
 {
+struct Gains
+{
+    float Kp = 0.0f;
+    float Ki = 0.0f;
+    float Kd = 0.0f;
+    float Kb = 0.0f;
+};
+
+template <typename F>
+concept GainSchedule =
+    std::invocable<F &, const Gains &> && std::convertible_to<std::invoke_result_t<F &, const Gains &>, const Gains &>;
+
 class PID
 {
   public:
     struct Config
     {
-        float Kp;
-        float Ki;
-        float Kd;
-        float Kb;
-
+        Gains base_gains;
         float Kff;
         float smoothing_coeff;
 
@@ -30,47 +39,34 @@ class PID
         float sample_time;
     };
 
-    explicit constexpr PID(const Config &conf)
-      : Kp(conf.Kp),
-        Ki(conf.Ki),
-        Kd(conf.Kd),
-        Kb(conf.Kb),
-        Kff(conf.Kff),
-        smoothing_coeff(conf.smoothing_coeff),
-        out_max(conf.out_max),
-        out_min(conf.out_min),
-        max_integral(conf.max_integral),
-        min_integral(conf.min_integral),
-        clamp_output(conf.clamp_output),
-        clamp_integral(conf.clamp_integral),
-        back_calculation(conf.back_calculation),
-        feed_forward(conf.feed_forward),
-        sample_time(conf.sample_time)
+    explicit constexpr PID(const Config &conf) : conf_(conf)
     {
-        assert(out_max >= out_min);
-        assert(max_integral >= min_integral);
-        assert(sample_time > 0.0f);
+        assert(conf_.out_max >= conf_.out_min);
+        assert(conf_.max_integral >= conf_.min_integral);
+        assert(conf_.sample_time > 0.0f);
     }
 
-    [[nodiscard]] float compute(const float setpoint, const float input, const float disturbance = 0.0f);
+    // Using base, fixed gains
+    [[nodiscard]] float compute(const float setpoint, const float input, const float disturbance = 0.0f)
+    {
+        return compute(setpoint, input, disturbance, conf_.base_gains);
+    }
+
+    // Callers lambda schedules these gains
+    template <GainSchedule F>
+    [[nodiscard]] float compute(const float setpoint, const float input, const float disturbance, F &&schedule)
+    {
+        const Gains g = std::invoke(std::forward<F>(schedule), conf_.base_gains);
+        return compute(setpoint, input, disturbance, g);
+    }
+
+    [[nodiscard]] float compute(const float setpoint, const float input, const float disturbance, const Gains &gains);
     void                reset();
     [[nodiscard]] float getIntegral();
     [[nodiscard]] float getDerivative();
 
   private:
-    // Gains and coefficients
-    float Kp;
-    float Ki;
-    float Kd;
-    float Kb;
-    float Kff;             // often the inverse of Kp
-    float smoothing_coeff; // set to 1 for no smoothing
-
-    // Limits
-    float out_max;
-    float out_min;
-    float max_integral;
-    float min_integral;
+    Config conf_;
 
     // Internal state
     float error            = 0.0f;
@@ -79,11 +75,5 @@ class PID
     float prev_derivative  = 0.0f;
     float prev_disturbance = 0.0f;
     float prev_error       = 0.0f;
-
-    bool  clamp_output;
-    bool  clamp_integral;
-    bool  back_calculation;
-    bool  feed_forward;
-    float sample_time;
 };
 } // namespace app

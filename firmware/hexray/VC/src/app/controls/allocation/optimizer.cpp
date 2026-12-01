@@ -76,9 +76,9 @@ namespace
 } // namespace
 
 [[nodiscard]] wheel_set<float> optimize(
-    const VehicleState  &state,
-    const float          ax_setpoint_mps2,
-    const float          mz_setpoint_Nm,
+    const VehicleState   &state,
+    const float           ax_setpoint_mps2,
+    const float           mz_setpoint_Nm,
     const ControlsConfig &config)
 {
     // Low-speed safeguard:
