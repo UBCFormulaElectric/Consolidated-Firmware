@@ -38,12 +38,9 @@ set(APP_INCLUDE_DIRS
 # TODO: Add project specific and shared sources used in project
 file(GLOB_RECURSE IO_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/io/*.cpp")
 set(IO_SHARED_SRCS
-        "${SHARED_IO_INCLUDE_DIR_CPP}/io_time.cpp"
-        "${SHARED_IO_INCLUDE_DIR_CPP}/io_imu.cpp"
-        "${SHARED_IO_INCLUDE_DIR_CPP}/io_shdnLoopNode.cpp"
 )
 set(IO_INCLUDE_DIRS
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/io"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/io"    
         "${SHARED_IO_INCLUDE_DIR}"
         "${SHARED_IO_INCLUDE_DIR_CPP}"
 )
@@ -184,8 +181,10 @@ if ("${TARGET}" STREQUAL "binary")
     endif ()
 
 elseif ("${TARGET}" STREQUAL "test")
-    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "")
-    set(FAKE_SRCS
+    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp")
+ set(FAKE_SRCS
+    ${CMAKE_SOURCE_DIR}/firmware/shared/srcpp_fake/io_time.cpp
+    ${CMAKE_SOURCE_DIR}/firmware/shared/srcpp_fake/io_imu.cpp
     )
     set(SRCS ${APP_SRCS} ${APP_SHARED_SRCS} ${JOBS_SRC} ${TEST_SRCS} ${FAKE_SRCS})
     set(INCLUDE_DIRS
@@ -198,7 +197,7 @@ elseif ("${TARGET}" STREQUAL "test")
             "${INCLUDE_DIRS}"
     )
 
-    add_compile_definitions("seven_FSM_test" PRIVATE stm32h562Rx)
+    add_compile_definitions("seven_FSM_test" PRIVATE STM32H562xx)
 
     # JSONCAN
     jsoncan_library_cpp(FSM seven "${CMAKE_CURRENT_BINARY_DIR}")
