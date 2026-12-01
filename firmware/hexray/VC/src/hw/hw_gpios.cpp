@@ -48,7 +48,11 @@ void HAL_GPIO_EXTI_Callback(const uint16_t GPIO_Pin)
 {
     if (GPIO_Pin == bat_mtr_nalert.getPin())
     {
+#if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
+        io::batteryMonitoring::alertHandler();
+#else
         io::batteryMonitoring::alert_handler();
+#endif
     }
 }
 #endif
