@@ -5,25 +5,20 @@
 #include "io_adbms.hpp"
 #include "state_estimation/app_kalman_filter.hpp"
 
-#include <FreeRTOS.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <util_errorCodes.hpp>
+#include <algorithm>
+#include <limits>
 
 namespace
 {
 constexpr size_t P30B_SOC_N  = 21U;
 constexpr size_t P30B_TEMP_N = 4U;
-// static yawrate
 
-// void estimate(float yaw_rate) {
-//     yawrate = yaw_rate;
-
-//     runekf
-// }
-// Capacity of a single cell in ampere-seconds (Ah * 3600), not of a 4P group
+// Capacity of a one P30B cell in ampere-seconds
 constexpr float P30B_CAP_AS = 10800.000000f;
 
 constexpr std::array<float, P30B_SOC_N> P30B_SOC_BP = {
@@ -60,31 +55,6 @@ constexpr P30BTable P30B_OCV_V = { {
     { { 4.16650000f, 4.16780000f, 4.17100000f, 4.17250000f } },
 } };
 
-// d(OCV)/d(SOC) in volts per unit SOC
-constexpr P30BTable P30B_dOCV_dSOC = { {
-    { { 4.50000000f, 4.36133333f, 4.50666667f, 4.59000000f } },
-    { { 3.24500000f, 3.17133333f, 3.25333333f, 3.30000000f } },
-    { { 1.78000000f, 1.78000000f, 1.80333333f, 1.81500000f } },
-    { { 1.53000000f, 1.55166667f, 1.58166667f, 1.59500000f } },
-    { { 1.35500000f, 1.36800000f, 1.38666667f, 1.39500000f } },
-    { { 1.19000000f, 1.18566667f, 1.19833333f, 1.20500000f } },
-    { { 1.01000000f, 1.01866667f, 1.04000000f, 1.05000000f } },
-    { { 0.89500000f, 0.91233333f, 0.93166667f, 0.94000000f } },
-    { { 0.94500000f, 0.96666667f, 0.98000000f, 0.98500000f } },
-    { { 1.00000000f, 1.00866667f, 1.02666667f, 1.03500000f } },
-    { { 0.96500000f, 0.97366667f, 0.99166667f, 1.00000000f } },
-    { { 0.88000000f, 0.89300000f, 0.89833333f, 0.90000000f } },
-    { { 0.85500000f, 0.85066667f, 0.85000000f, 0.85000000f } },
-    { { 0.95500000f, 0.93766667f, 0.93166667f, 0.93000000f } },
-    { { 1.02000000f, 1.01133333f, 1.00000000f, 0.99500000f } },
-    { { 1.02500000f, 1.02933333f, 1.02000000f, 1.01500000f } },
-    { { 1.01500000f, 1.01500000f, 1.01500000f, 1.01500000f } },
-    { { 0.69500000f, 0.69933333f, 0.70333333f, 0.70500000f } },
-    { { 0.43000000f, 0.44300000f, 0.44500000f, 0.44500000f } },
-    { { 0.88500000f, 0.88500000f, 0.90166667f, 0.91000000f } },
-    { { 1.35000000f, 1.33266667f, 1.36333333f, 1.38000000f } },
-} };
-
 // Series resistance of one cell while discharging, in ohms.
 constexpr P30BTable P30B_R0_DIS_OHM = { {
     { { 0.07083453f, 0.05563725f, 0.03550818f, 0.01513335f } },
@@ -112,10 +82,12 @@ constexpr P30BTable P30B_R0_DIS_OHM = { {
 
 // RC branch resistance of one cell while discharging, in ohms.
 constexpr P30BTable P30B_R1_DIS_OHM = { {
-    { { 0.25501617f, 0.15832715f, 0.15887515f, 1723712.76189689f } },       // bad fit
-    { { 0.25501617f, 0.15832715f, 0.15887515f, 1723712.76189689f } },       // bad fit
-    { { 0.12435599f, 0.10125000f, 8772007.78175694f, 1079585.57379464f } }, // bad fit
-    { { 0.02929333f, 0.03280582f, 0.03189375f, 226265.23958991f } },        // bad fit
+    // NOTE: 45 C (and 35 C at SOC 0.10) were bad fits (R1 up to 8.8 MOhm). Replaced with the nearest good temperature
+    // so the model stays sane at low SOC. Refit these from pulse-and-rest tests.
+    { { 0.25501617f, 0.15832715f, 0.15887515f, 0.15887515f } }, // 45 C was 1723712.76, copied from 35 C
+    { { 0.25501617f, 0.15832715f, 0.15887515f, 0.15887515f } }, // 45 C was 1723712.76, copied from 35 C
+    { { 0.12435599f, 0.10125000f, 0.10125000f, 0.10125000f } }, // 35 C was 8772007.78, 45 C was 1079585.57, copied from 23 C
+    { { 0.02929333f, 0.03280582f, 0.03189375f, 0.03189375f } }, // 45 C was 226265.24, copied from 35 C
     { { 0.01586070f, 0.01644790f, 0.01693767f, 0.01715000f } },
     { { 0.01422540f, 0.01219556f, 0.01301786f, 0.01428958f } },
     { { 0.01507530f, 0.01069766f, 0.01044258f, 0.00960000f } },
@@ -137,10 +109,12 @@ constexpr P30BTable P30B_R1_DIS_OHM = { {
 
 // RC branch time constant of one cell while discharging, in seconds.
 constexpr P30BTable P30B_TAU1_DIS_S = { {
-    { { 30.51133733f, 30.66089373f, 65.98486785f, 894272663.74314451f } },           // bad fit
-    { { 30.51133733f, 30.66089373f, 65.98486785f, 894272663.74314451f } },           // bad fit
-    { { 28.97967789f, 24.66303462f, 11318785970.07135963f, 2453602231.18314409f } }, // bad fit
-    { { 38.11494687f, 60.24635791f, 84.90187016f, 914204893.76948404f } },           // bad fit
+    // NOTE: 45 C (and 35 C at SOC 0.10) were bad fits (tau1 up to 1.1e10 s, so V1 never decays). Replaced with the
+    // nearest good temperature so the model stays sane at low SOC. Refit these from pulse-and-rest tests.
+    { { 30.51133733f, 30.66089373f, 65.98486785f, 65.98486785f } }, // 45 C was 894272663.74, copied from 35 C
+    { { 30.51133733f, 30.66089373f, 65.98486785f, 65.98486785f } }, // 45 C was 894272663.74, copied from 35 C
+    { { 28.97967789f, 24.66303462f, 24.66303462f, 24.66303462f } }, // 35 C was 11318785970.07, 45 C was 2453602231.18, copied from 23 C
+    { { 38.11494687f, 60.24635791f, 84.90187016f, 84.90187016f } }, // 45 C was 914204893.77, copied from 35 C
     { { 17.46666335f, 35.43178459f, 50.39028822f, 64.87159195f } },
     { { 13.58106366f, 22.63299846f, 39.79079143f, 58.19019522f } },
     { { 11.92848837f, 20.08683828f, 32.01283740f, 34.76059497f } },
@@ -202,7 +176,8 @@ constexpr P30BTable P30B_R1_CHG_OHM = { {
     { { 0.01194667f, 0.01012500f, 0.00952381f, 0.00960000f } },
     { { 0.02255692f, 0.01152299f, 0.01109167f, 0.00962971f } },
     { { 0.01951560f, 0.01386667f, 0.01150568f, 0.01022741f } },
-    { { 0.01997612f, 0.01663750f, 226897.65965426f, 0.01129361f } }, // bad fit
+    // NOTE: 35 C was a bad fit; interpolated between 23 C and 45 C. Refit from pulse-and-rest tests.
+    { { 0.01997612f, 0.01663750f, 0.01372265f, 0.01129361f } }, // 35 C was 226897.66
     { { 0.01854019f, 0.01354788f, 0.01208112f, 0.01147500f } },
     { { 0.01361177f, 0.00904018f, 0.00780201f, 0.00791498f } },
     { { 0.01361177f, 0.00945000f, 0.00885542f, 0.00818833f } },
@@ -227,7 +202,8 @@ constexpr P30BTable P30B_TAU1_CHG_S = { {
     { { 21.27643145f, 24.66303462f, 28.03673252f, 34.76059497f } },
     { { 37.40908149f, 22.52600345f, 31.40173602f, 30.17891850f } },
     { { 19.30714042f, 34.76059497f, 32.24195100f, 33.75347224f } },
-    { { 20.26613977f, 22.12462197f, 916761456.07631612f, 33.84504642f } }, // bad fit
+    // NOTE: 35 C was a bad fit; interpolated between 23 C and 45 C. Refit from pulse-and-rest tests.
+    { { 20.26613977f, 22.12462197f, 28.51758076f, 33.84504642f } }, // 35 C was 916761456.08
     { { 16.39974519f, 16.84140447f, 18.14299484f, 24.66303462f } },
     { { 15.05662094f, 15.90814866f, 22.32019685f, 30.28085308f } },
     { { 13.83125590f, 24.66303462f, 28.34295403f, 28.71032962f } },
@@ -235,24 +211,102 @@ constexpr P30BTable P30B_TAU1_CHG_S = { {
     { { 19.84500334f, 27.69980701f, 50.28894551f, 73.45802012f } },
 } };
 
-// STATES: SOC, V1          parameters in state vector
-// MEASUREMENTS: V_term     what filter predicts
-// INPUTS: I, T, dt         what filter uses to predict
-using Ekf = app::state_estimation::ekf<float, 2U, 1U, 3U>;
+constexpr size_t DEFAULT_TEMP     = 23.0f;
+
+constexpr size_t NUM_STATES       = 2U; // SOC, V1
+constexpr size_t NUM_INPUTS       = 3U; // I, T, dt
+constexpr size_t NUM_MEASUREMENTS = 1U; // V_term
+using Ekf = app::stateEstimation::ekf<float, NUM_STATES, NUM_INPUTS, NUM_MEASUREMENTS>;
+
+Ekf::dual_t lookup(const P30BTable &table, const Ekf::dual_t &soc, const float temp)
+{
+    const float s = std::clamp(static_cast<float>(autodiff::val(soc)), P30B_SOC_BP.front(), P30B_SOC_BP.back());
+    const float t = std::clamp(temp, P30B_TEMP_BP_C.front(), P30B_TEMP_BP_C.back());
+
+    size_t i = 0U; // SOC [i, i+1]
+    while (i < P30B_SOC_N - 2U && s > P30B_SOC_BP[i + 1U]) ++i;
+    size_t j = 0U; // temperature [j, j+1]
+    while (j < P30B_TEMP_N - 2U && t > P30B_TEMP_BP_C[j + 1U]) ++j;
+
+    const float       ft = (t - P30B_TEMP_BP_C[j]) / (P30B_TEMP_BP_C[j + 1U] - P30B_TEMP_BP_C[j]);
+    const Ekf::dual_t fs = (soc - P30B_SOC_BP[i]) / (P30B_SOC_BP[i + 1U] - P30B_SOC_BP[i]);
+
+    const float lo = table[i][j] + ft * (table[i][j + 1U] - table[i][j]);                // value at SOC_BP[i]
+    const float hi = table[i + 1U][j] + ft * (table[i + 1U][j + 1U] - table[i + 1U][j]); // value at SOC_BP[i+1]
+    return lo + fs * (hi - lo);
+}
+
+// SOC(k+1) = SOC − I·dt / Q_cap
+Ekf::dual_t socNext(const Eigen::Matrix<Ekf::dual_t, NUM_STATES, 1> &x, const Eigen::Matrix<float, NUM_INPUTS, 1> &u)
+{
+    return x(0) - u(0) * u(2) / P30B_CAP_AS;
+}
+
+// V1(k+1) = e^(−dt/τ1)·V1 + R1·(1 − e^(−dt/τ1))·I
+Ekf::dual_t v1Next(const Eigen::Matrix<Ekf::dual_t, NUM_STATES, 1> &x, const Eigen::Matrix<float, NUM_INPUTS, 1> &u)
+{
+    const bool        charging = u(0) < 0.0f;
+    const Ekf::dual_t R1       = lookup(charging ? P30B_R1_CHG_OHM : P30B_R1_DIS_OHM, x(0), u(1));
+    const Ekf::dual_t tau1     = lookup(charging ? P30B_TAU1_CHG_S : P30B_TAU1_DIS_S, x(0), u(1));
+    const Ekf::dual_t decay    = exp(-u(2) / tau1);
+    return decay * x(1) + R1 * (1.0f - decay) * u(0);
+}
+
+// V_term = OCV(SOC, T) − R0·I − V1
+Ekf::dual_t terminalVoltage(const Eigen::Matrix<Ekf::dual_t, NUM_STATES, 1> &x, const Eigen::Matrix<float, NUM_INPUTS, 1> &u)
+{
+    const Ekf::dual_t R0 = lookup(u(0) < 0.0f ? P30B_R0_CHG_OHM : P30B_R0_DIS_OHM, x(0), u(1));
+    return lookup(P30B_OCV_V, x(0), u(1)) - R0 * u(0) - x(1);
+}
+
+const std::array<Ekf::StateFunction, NUM_STATES> predict_step = { { socNext, v1Next } };
+const Ekf::UpdateSteps update_steps{
+    Ekf::UpdateStep<1>{ .h = { { terminalVoltage } }, .R = Eigen::Matrix<float, 1, 1>::Constant(1e-4f) } // ±10 mV
+};
+const Eigen::Matrix<float, NUM_STATES, NUM_STATES> Q(Eigen::Vector2f(1e-8f, 1e-8f).asDiagonal());    // model error per step
+const Eigen::Matrix<float, NUM_STATES, NUM_STATES> P0(Eigen::Vector2f(2.5e-3f, 1e-4f).asDiagonal()); // start: SOC ±5%, V1 ±10 mV
+
+float socFromOcv(const float v, const float temp)
+{
+    float prev_soc = P30B_SOC_BP[0];
+    float prev_ocv = static_cast<float>(autodiff::val(lookup(P30B_OCV_V, Ekf::dual_t(prev_soc), temp)));
+    if (v <= prev_ocv)
+        return 0.0f;
+
+    for (size_t i = 1U; i < P30B_SOC_N; ++i)
+    {
+        const float soc = P30B_SOC_BP[i];
+        const float ocv = static_cast<float>(autodiff::val(lookup(P30B_OCV_V, Ekf::dual_t(soc), temp)));
+        if (v <= ocv) 
+            return prev_soc + (v - prev_ocv) / (ocv - prev_ocv) * (soc - prev_soc);
+        prev_soc = soc;
+        prev_ocv = ocv;
+    }
+    return 1.0f; // above the curve: full
+}
 
 struct PackData
 {
-    app::pack::VoltageBuffer            voltage_buffer{};
-    app::pack::TemperatureBuffer        temp_buffer{};
+    io::adbms::VoltageBuffer            voltage_buffer{};
+    io::adbms::TemperatureBuffer        temp_buffer{};
     app::pack::OpenWireCheckBuffer      cadc_owc_buffer{};
     app::pack::OpenWireCheckBuffer      sadc_owc_buffer{};
     app::pack::ThermOpenWireCheckBuffer therm_owc_buffer{};
 };
 
 app::soc::SocBuffer                      soc_buffer{};
-io::adbms::PackCells<std::optional<Ekf>> filters{};
 uint32_t                                 last_voltage_ms = 0U;
 float                                    charge_out_as   = 0.0f; // A*s out of one cell since last voltage reading
+io::adbms::PackCells<std::optional<Ekf>> filters{};              // One SOC filter per cell, empty until seeded
+
+constexpr float INVALID_SOC = -1.0f; // % sent on CAN for a cell with no valid SOC
+
+// Writes each cell's SOC straight into the five CellSocs CAN messages (2 segments per message)
+const app::pack::CellBroadcaster<float, 2> cell_soc_setters{ app::can_tx::BMS_CellSocs_Seg0_Seg1_getData(),
+                                                             app::can_tx::BMS_CellSocs_Seg2_Seg3_getData(),
+                                                             app::can_tx::BMS_CellSocs_Seg4_Seg5_getData(),
+                                                             app::can_tx::BMS_CellSocs_Seg6_Seg7_getData(),
+                                                             app::can_tx::BMS_CellSocs_Seg8_Seg9_getData() };
 
 } // namespace
 
@@ -261,7 +315,11 @@ namespace app::soc
 
 void init()
 {
-    filters = {};
+    for (auto &segment: filters) {
+        for (auto &filter: segment) {
+            filter.reset();
+        }
+    }
 }
 
 void update()
@@ -276,19 +334,18 @@ void update()
         d.therm_owc_buffer = pack::therm_owc_buffer;
     }
 
-    // Negative value indicates charging current (need to change); converted for dischnage = + / charge = -
-    // Coulomb count every 100 Hz tick (charge = cell current × 0.01 s) so the filter step uses the average current
-    charge_out_as += -ts::getCurrent() / static_cast<float>(pack::CELLS_IN_PARALLEL);
-    if (d.voltage_buffer.updated_ms == last_voltage_ms)
-        return;
+    // Coulomb count every 100 Hz tick: current (4P) × 0.01 s so the filter step uses the average current over the interval
+    charge_out_as += ts::getCurrent() / CELLS_IN_PARALLEL * 0.01f;
+    if (d.voltage_buffer.updated_ms == last_voltage_ms) return;
 
     const float dt  = static_cast<float>(d.voltage_buffer.updated_ms - last_voltage_ms) * 1e-3f;
     const float I   = charge_out_as / dt;
-    last_voltage_ms = 0U;
-    charge_out_as   = 0;
 
-    pack::Reading max{ .value = std::numeric_limits<float>::min() };
-    pack::Reading min{ .value = std::numeric_limits<float>::max() };
+    last_voltage_ms = d.voltage_buffer.updated_ms;
+    charge_out_as   = 0.0f;
+
+    io::adbms::Reading max{ .value = std::numeric_limits<float>::lowest() };
+    io::adbms::Reading min{ .value = std::numeric_limits<float>::max() };
 
     for (size_t seg = 0U; seg < io::adbms::NUM_SEGMENTS; ++seg)
     {
@@ -296,33 +353,27 @@ void update()
         {
             const result<float> &v = d.voltage_buffer.voltages[seg][cell];
             const result<float> &t = d.temp_buffer.temperatures[seg][cell];
-            const bool           cell_owc_ok =
-                d.cadc_owc_buffer.cells_owc_ok[seg][cell] && d.sadc_owc_buffer.cells_owc_ok[seg][cell];
+            const bool cell_owc_ok = d.cadc_owc_buffer.cells_owc_ok[seg][cell] && d.sadc_owc_buffer.cells_owc_ok[seg][cell];
             const bool therm_owc_ok  = d.therm_owc_buffer.therms_owc_ok[seg][cell];
+
             const bool voltage_valid = v.has_value() && cell_owc_ok;
             const bool temp_valid    = t.has_value() && therm_owc_ok;
 
-            const float voltage = *v;
-            const float temp    = *t;
+            const float temp = temp_valid ? t.value() : DEFAULT_TEMP; // Use 23degC if temp reading invalid
 
-            // First good sample sets SOC by OCV lookup, which assumes the cell is at rest
             std::optional<Ekf> &filter = filters[seg][cell];
-            if (!filter.has_value())
-            {
-                if (!voltage_valid || !temp_valid)
-                {
+            if (!filter.has_value()) {
+                if (!voltage_valid) {
                     soc_buffer.soc[seg][cell] = std::unexpected(ErrorCode::INVALID_READING);
                     continue;
                 }
-                // filter.emplace()
+                filter.emplace(predict_step, Q, update_steps, Eigen::Matrix<float, NUM_STATES, 1>(socFromOcv(v.value(), temp), 0.0f), P0);
             }
-
-            const Ekf::U_1 u(I, T, dt);
-            filter->predict(u);
-            if (voltage_valid)
-                filter->update(u, Ekf::M_1(*voltage));
-
-            const float SOC           = filter->state()(0);
+            
+            const Eigen::Matrix<float, NUM_INPUTS, 1> u (I, temp, dt); // Input matrix
+            const Ekf::Measurements z { voltage_valid ? Ekf::Measurement<1>(v.value()) : Ekf::Measurement<1>::none()}; // If voltage reading invalid only predict
+            
+            const float SOC = filter->estimateState(u,z)(0);
             soc_buffer.soc[seg][cell] = SOC;
 
             if (SOC > max.value)
@@ -344,5 +395,28 @@ void update()
     soc_buffer.updated_ms = d.voltage_buffer.updated_ms;
 }
 
-void broadcast() {}
+void broadcast()
+{
+    // SOC is a fraction (0-1) in the filter and % on CAN
+    for (size_t seg = 0U; seg < io::adbms::NUM_SEGMENTS; ++seg)
+    {
+        for (size_t cell = 0U; cell < io::adbms::CELLS_PER_SEGMENT; ++cell)
+        {
+            const auto &cell_soc = soc_buffer.soc[seg][cell];
+            cell_soc_setters[seg][cell] = cell_soc ? std::clamp(*cell_soc * 100.0f, 0.0f, 100.0f) : INVALID_SOC;
+        }
+    }
+
+    can_tx::BMS_MinCellSoc_set(std::clamp(soc_buffer.min.value * 100.0f, 0.0f, 100.0f));
+    can_tx::BMS_MinCellSocSegment_set(soc_buffer.min.segment);
+    can_tx::BMS_MinCellSocCell_set(soc_buffer.min.index);
+    can_tx::BMS_MaxCellSoc_set(std::clamp(soc_buffer.max.value * 100.0f, 0.0f, 100.0f));
+    can_tx::BMS_MaxCellSocSegment_set(soc_buffer.max.segment);
+    can_tx::BMS_MaxCellSocCell_set(soc_buffer.max.index);
+    can_tx::BMS_CellSocDelta_set(std::clamp((soc_buffer.max.value - soc_buffer.min.value) * 100.0f, 0.0f, 100.0f));
+
+    // Pack SOC = lowest cell group: the pack is empty when its weakest group is
+    can_tx::BMS_HvBatterySoc_set(static_cast<uint8_t>(std::clamp(soc_buffer.min.value * 100.0f, 0.0f, 100.0f)));
+}
+
 } // namespace app::soc

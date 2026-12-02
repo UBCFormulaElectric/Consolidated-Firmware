@@ -11,8 +11,8 @@ namespace app::soc
 struct SocBuffer
 {
     uint32_t                                              updated_ms = 0U;
-    app::pack::Reading                                    max{};
-    app::pack::Reading                                    min{};
+    io::adbms::Reading                                    max{};
+    io::adbms::Reading                                    min{};
     io::adbms::PackCells<std::expected<float, ErrorCode>> soc{};
 };
 

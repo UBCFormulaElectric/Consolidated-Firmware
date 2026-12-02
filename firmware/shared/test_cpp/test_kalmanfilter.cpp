@@ -8,8 +8,8 @@
 #include "Eigen/Dense"
 #include "state_estimation/app_kalman_filter.hpp"
 
-using app::state_estimation::ekf;
-using app::state_estimation::kf;
+using app::stateEstimation::ekf;
+using app::stateEstimation::kf;
 
 namespace
 {
@@ -49,35 +49,35 @@ using KfH        = Eigen::Matrix<float, 1, 2>;
 using EkfVelocity = ekf<float, 2, 3, 2>;
 using EkfN2       = Eigen::Matrix<float, 2, 2>;
 using EkfV2       = Eigen::Matrix<float, 2, 1>;
-using EkfU3       = EkfVelocity::U_1;
-using EkfStateInp = EkfVelocity::state_inp_mtx;
-using EkfState    = EkfVelocity::state_mtx;
+using EkfU3       = Eigen::Matrix<float, 3, 1>;
 using EkfDual     = EkfVelocity::dual_t;
+using EkfState    = Eigen::Matrix<EkfDual, 2, 1>;
 
-EkfDual velocity_state_x(const EkfStateInp &x)
+// f and h take the state x as duals (so autodiff can take d/dx) and the inputs u = [ax, ay, yaw] as plain floats
+EkfDual velocity_state_x(const EkfState &x, const EkfU3 &u)
 {
     const EkfDual &vx  = x(0);
     const EkfDual &vy  = x(1);
-    const EkfDual &ax  = x(2);
-    const EkfDual &yaw = x(4);
+    const float    ax  = u(0);
+    const float    yaw = u(2);
     return vx + kTimeStep * (ax + vy * yaw);
 }
 
-EkfDual velocity_state_y(const EkfStateInp &x)
+EkfDual velocity_state_y(const EkfState &x, const EkfU3 &u)
 {
     const EkfDual &vx  = x(0);
     const EkfDual &vy  = x(1);
-    const EkfDual &ay  = x(3);
-    const EkfDual &yaw = x(4);
+    const float    ay  = u(1);
+    const float    yaw = u(2);
     return vy + kTimeStep * (ay + vx * yaw);
 }
 
-EkfDual velocity_meas_x(const EkfState &x)
+EkfDual velocity_meas_x(const EkfState &x, const EkfU3 & /*u*/)
 {
     return x(0);
 }
 
-EkfDual velocity_meas_y(const EkfState &x)
+EkfDual velocity_meas_y(const EkfState &x, const EkfU3 & /*u*/)
 {
     return x(1);
 }
@@ -97,7 +97,7 @@ auto velocity_model_F(const EkfU3 &u) -> EkfN2
     return F;
 }
 
-auto create_velocity_state_functions() -> EkfVelocity::PredictStep
+auto create_velocity_state_functions() -> std::array<EkfVelocity::StateFunction, 2>
 {
     return { {
         velocity_state_x,
@@ -169,8 +169,8 @@ TEST(KalmanFilterTest, OneStepMatchesAnalyticalReference)
     const KfV2                       x_expected = x_pred + K * y(0);
     const KfN2                       P_expected = (KfN2::Identity() - K * H) * P_pred;
 
-    const KfV2 x_actual = filter.estimated_states(u, z);
-    const KfN2 P_actual = filter.covariance();
+    const KfV2 x_actual = filter.estimateState(u, z);
+    const KfN2 P_actual = filter.getCovariance();
 
     for (int i = 0; i < 2; ++i)
     {
@@ -244,8 +244,8 @@ TEST(KalmanFilterTest, SilLoopRemainsStableAndTracksVelocity)
         KfM1 z;
         z << x_true(1) + meas_noise(rng);
 
-        const KfV2 x_est = filter.estimated_states(u, z);
-        const KfN2 P     = filter.covariance();
+        const KfV2 x_est = filter.estimateState(u, z);
+        const KfN2 P     = filter.getCovariance();
 
         EXPECT_TRUE(x_est.allFinite());
         EXPECT_TRUE(P.allFinite());
@@ -320,7 +320,7 @@ TEST(KalmanFilterTest, ConstructorRejectsNonPsdP0)
  *         = [vx + dt*(ax + vy*yaw), vy + dt*(ay + vx*yaw)]^T
  *
  * Measurement model in this fixture:
- * - h(x) = [vx, vy]^T
+ * - h(x, u) = [vx, vy]^T
  *
  * What this test is checking:
  * - Jacobian/evaluation flow inside EKF produces the same posterior as a
@@ -369,8 +369,8 @@ TEST(ExtendedKalmanFilterTest, OneStepMatchesLinearizedReference)
     const EkfV2 x_expected = x_pred + K * y;
     const EkfN2 P_expected = (EkfN2::Identity() - K) * P_pred;
 
-    const EkfV2 x_actual = filter.estimated_states(u, meas);
-    const EkfN2 P_actual = filter.covariance();
+    const EkfV2 x_actual = filter.estimateState(u, meas);
+    const EkfN2 P_actual = filter.getCovariance();
 
     for (int i = 0; i < 2; ++i)
     {
@@ -423,8 +423,8 @@ TEST(ExtendedKalmanFilterTest, VeryLowMeasurementNoiseSnapsTowardMeasurement)
 
     EkfVelocity::Measurements meas{ EkfVelocity::Measurement<2>{ z(0), z(1) } };
 
-    const EkfV2 x_actual = filter.estimated_states(u, meas);
-    const EkfN2 P_actual = filter.covariance();
+    const EkfV2 x_actual = filter.estimateState(u, meas);
+    const EkfN2 P_actual = filter.getCovariance();
 
     for (int i = 0; i < 2; ++i)
     {
@@ -489,8 +489,8 @@ TEST(ExtendedKalmanFilterTest, SilLoopRemainsStableAndTracksState)
 
         EkfVelocity::Measurements meas{ EkfVelocity::Measurement<2>{ z(0), z(1) } };
 
-        const EkfV2 x_est = filter.estimated_states(u, meas);
-        const EkfN2 P     = filter.covariance();
+        const EkfV2 x_est = filter.estimateState(u, meas);
+        const EkfN2 P     = filter.getCovariance();
 
         EXPECT_TRUE(x_est.allFinite());
         EXPECT_TRUE(P.allFinite());
@@ -560,7 +560,7 @@ TEST(ExtendedKalmanFilterTest, InvalidRowIsIgnoredWithoutInnovationGate)
     const EkfU3 u  = EkfU3::Zero();
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(R); // innovation_gate_thres defaults to 0 (gate off)
+    const auto update_steps = create_velocity_update_steps(R); // innovation_gate_threshold defaults to 0 (gate off)
 
     EkfVelocity masked(f, Q, update_steps, x0, P0);
     EkfVelocity predict_only(f, Q, update_steps, x0, P0);
@@ -568,11 +568,11 @@ TEST(ExtendedKalmanFilterTest, InvalidRowIsIgnoredWithoutInnovationGate)
     EkfVelocity::Measurement<2> z{ 0.0f, 50.0f }; // v_y row far from the state on purpose
     z.valid[1] = false;
 
-    const EkfV2 x_masked = masked.estimated_states(u, EkfVelocity::Measurements{ z });
+    const EkfV2 x_masked = masked.estimateState(u, EkfVelocity::Measurements{ z });
     const EkfV2 x_pred =
-        predict_only.estimated_states(u, EkfVelocity::Measurements{ EkfVelocity::Measurement<2>::none() });
+        predict_only.estimateState(u, EkfVelocity::Measurements{ EkfVelocity::Measurement<2>::none() });
 
-    EXPECT_FLOAT_EQ(x_masked(1), x_pred(1));                                     // v_y untouched
-    EXPECT_FLOAT_EQ(masked.covariance()(1, 1), predict_only.covariance()(1, 1)); // and its variance too
+    EXPECT_FLOAT_EQ(x_masked(1), x_pred(1));                                           // v_y untouched
+    EXPECT_FLOAT_EQ(masked.getCovariance()(1, 1), predict_only.getCovariance()(1, 1)); // and its variance too
     EXPECT_LT(x_masked(0), x_pred(0));                                           // v_x still pulled toward 0
 }
