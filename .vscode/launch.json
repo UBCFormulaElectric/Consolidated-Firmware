@@ -401,6 +401,49 @@
       }
     },
     {
+   
+      "name": "Debug Embedded: BMS (Seven)",
+      "cwd": "${workspaceRoot}",
+      "executable": "${command:cmake.buildDirectory}/firmware/seven/BMS/seven_BMS.hex",
+      "symbolFiles": [
+        // This order matters, or RTT won't work! (app has to be last)
+        "${command:cmake.buildDirectory}/firmware/seven/BMS/seven_BMS_boot.elf",
+        "${command:cmake.buildDirectory}/firmware/seven/BMS/seven_BMS_app.elf"
+      ],
+      "preLaunchTask": "Build Embedded: BMS (Seven)",
+      // cortex configurations
+      "request": "launch",
+      "type": "cortex-debug",
+      "servertype": "jlink",
+      "linux": {
+        "serverpath": "JLinkGDBServerCLExe"
+      },
+      "osx": {
+        "serverpath": "JLinkGDBServer"
+      },
+      "windows": {
+        "serverpath": "JLinkGDBServerCL"
+      },
+      "serverArgs": [
+        "-speed",
+        "4000"
+      ],
+      "device": "STM32H733VG",
+      "interface": "swd",
+      "showDevDebugOutput": "none",
+      "rttConfig": {
+        "enabled": true,
+        "address": "auto",
+        "decoders": [
+          {
+            "label": "Debug logs: BMS",
+            "port": 0,
+            "type": "console"
+          }
+        ]
+      }
+    },
+    {
       "name": "Debug Embedded: FSM (Hexray)",
       "cwd": "${workspaceRoot}",
       "executable": "${command:cmake.buildDirectory}/firmware/hexray/FSM/hexray_FSM.hex",
@@ -657,6 +700,20 @@
       "program": "${workspaceRoot}/build_fw_test/firmware/hexray/BMS/hexray_BMS_test",
       "cwd": "${workspaceRoot}",
       "preLaunchTask": "Build Tests: BMS (Hexray)",
+      "linux": {
+        "MIMode": "gdb"
+      },
+      "osx": {
+        "MIMode": "lldb"
+      }
+    },
+    {
+      "name": "Debug Tests: BMS (Seven)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceRoot}/build_fw_test/firmware/seven/BMS/seven_BMS_test",
+      "cwd": "${workspaceRoot}",
+      "preLaunchTask": "Build Tests: BMS (Seven)",
       "linux": {
         "MIMode": "gdb"
       },

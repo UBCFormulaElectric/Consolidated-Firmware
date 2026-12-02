@@ -1,0 +1,19 @@
+{
+  "faults_id": 401,
+  "warnings_id": 402,
+  "faults_counts_id": 403,
+  "warnings_counts_id": 404,
+  "info_id": 405,
+  "info_counts_id": 406,
+  "info": {
+      "CriticalPrechargeFailure": {
+          "id": 462,
+          "description": "Precharge failed >3x"
+        },
+        "WatchdogTimeout": {
+          "id": 463,
+          "description": "Watchdog timeout detected"
+        }
+
+  }
+}
