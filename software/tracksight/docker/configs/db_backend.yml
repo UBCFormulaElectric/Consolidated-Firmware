@@ -1,16 +1,28 @@
 name: tracksight-backend
+
 services:
   influx:
     extends:
       file: ../common.yml
       service: influx
+    networks:
+      - backend-network
+
   backend:
     depends_on:
       influx:
         condition: service_healthy
+    ports:
+      - "${BACKEND_PORT}:5000"
     extends:
       file: ../common.yml
       service: backend
+    networks:
+      - backend-network
 
 volumes:
   influxdb:
+
+networks:
+  backend-network:
+    driver: bridge
