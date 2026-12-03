@@ -1,7 +1,5 @@
-if [ -z "$1" ]; then
-    echo "Missing YAML configuration file for Docker compose, pick one from ./configs or configure your own."
-    exit 1
-fi
+#!/usr/bin/env bash
+source "$(dirname "$0")/compose-env.sh"
 
-echo "Downing Docker compose with $1"
-docker compose --env-file envs/common.env -f $1 down "${@:2}"
+echo "Downing $CONTAINER_RUNTIME compose with $1"
+$CONTAINER_RUNTIME compose -f "$1" down "${@:2}"

@@ -1,38 +1,54 @@
 services:
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_USER: ${NGINX_USER:?NGINX_USER must be set in envs/docker.env}
+      NGINX_PASSWORD: ${NGINX_PASSWORD:?NGINX_PASSWORD must be set in envs/docker.env}
+
   influx:
     image: influxdb:2-alpine
     volumes:
       - ${INFLUXDB_DATA_DIR:-influxdb}:/var/lib/influxdb2
     container_name: influxdb
-    ports:
-      # InfluxDB port is always 8086 internally
-      - "${INFLUXDB_PORT}:8086"
-    env_file: envs/influx.env
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:?INFLUXDB_ORG must be set in envs/influx.env}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:?INFLUXDB_BUCKET must be set in envs/influx.env}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?INFLUXDB_TOKEN must be set in envs/influx.env}
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER:?INFLUXDB_ADMIN_USER must be set in envs/influx.env}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:?INFLUXDB_ADMIN_PASSWORD must be set in envs/influx.env}
     healthcheck:
       # Ping server every 30s in case something breaks.
-      test: [ "CMD", "curl", "-f", "http://localhost:8086/health" ]
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       # Ping at higher frequency at startup since dependant containers don't start until this one passes health check.
       start_period: 10s
       start_interval: 1s
+
   backend:
     container_name: backend
     build:
       context: ../../../
       dockerfile: software/tracksight/rust_backend/Dockerfile
       # Used to build backend with different verbosity levels
-      args: 
+      args:
         DOCKER_VERBOSITY: ${DOCKER_VERBOSITY}
-    # Let backend know it's running in docker
     environment:
-      DOCKER: "true"
-    # Expose port from container
-    network_mode: host
-    extra_hosts:
-      - "influx:127.0.0.1"
-    env_file: envs/backend.env
+      SERIAL: ${SERIAL}
+      SERIAL_PORT: ${SERIAL_PORT}
+      SERIAL_BAUD_RATE: ${SERIAL_BAUD_RATE}
+      CAR_NAME: ${CAR_NAME}
+      MDNS_LOCAL_IP: ${MDNS_LOCAL_IP}
+      INFLUXDB_ORG: ${INFLUXDB_ORG}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET}
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+      CAN_BUS_DIR: /backend/can_bus
+      INFLUXDB_URL: http://influx:8086
+      BACKEND_PORT: "5000"
     # Privileged provides access to all serial ports, not need to pass serial port through
     privileged: true
     volumes:
@@ -40,22 +56,18 @@ services:
       - /sys:/sys:ro
     # healthcheck:
     #   # Ping server every 30s in case something breaks.
-    #   test: [ "CMD", "curl", "-f", "http://localhost:${BACKEND_PORT}/api/health" ]
+    #   test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
     #   interval: 30s
     #   timeout: 5s
     #   retries: 3
-      # Ping at higher frequency at startup since dependant containers don't start until this one passes health check.
-      # start_period: 10s
-      # start_interval: 1s
+    #   # Ping at higher frequency at startup since dependant containers don't start until this one passes health check.
+    #   start_period: 10s
+    #   start_interval: 1s
+
   frontend:
     container_name: frontend
-    build: 
+    build:
       context: ../../../
       dockerfile: software/tracksight/frontend/Dockerfile
     environment:
-      FRONTEND_PORT: ${FRONTEND_PORT}
-      BACKEND_PORT: ${BACKEND_PORT}
-    env_file: envs/frontend.env
-    ports:
-      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
-  
+      API_BASE_URL: http://backend:5000
