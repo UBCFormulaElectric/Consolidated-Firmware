@@ -5,6 +5,8 @@ services:
     extends:
       file: ../common.yml
       service: influx
+    ports:
+      - "${INFLUXDB_HOST_PORT}:8086"
     networks:
       - backend-network
 
@@ -13,7 +15,7 @@ services:
       influx:
         condition: service_healthy
     ports:
-      - "${BACKEND_PORT}:5000"
+      - "${BACKEND_HOST_PORT}:5000"
     extends:
       file: ../common.yml
       service: backend

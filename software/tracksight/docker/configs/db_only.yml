@@ -5,6 +5,8 @@ services:
     extends:
       file: ../common.yml
       service: influx
+    ports:
+      - "${INFLUXDB_HOST_PORT}:8086"
 
 volumes:
   influxdb:

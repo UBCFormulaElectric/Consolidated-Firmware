@@ -45,6 +45,4 @@ WORKDIR /backend
 COPY --from=builder /backend/target/release/backend /usr/local/bin/backend
 COPY can_bus /backend/can_bus
 
-ENV DOCKER=true
-
 CMD ["backend"]
