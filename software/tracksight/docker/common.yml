@@ -42,15 +42,15 @@ services:
     volumes:
       - /dev:/dev
       - /sys:/sys:ro
-    # healthcheck:
-    #   # Ping server every 30s in case something breaks.
-    #   test: [ "CMD", "curl", "-f", "http://localhost:${BACKEND_PORT}/api/health" ]
-    #   interval: 30s
-    #   timeout: 5s
-    #   retries: 3
-    # Ping at higher frequency at startup since dependant containers don't start until this one passes health check.
-    # start_period: 10s
-    # start_interval: 1s
+    healthcheck:
+      # Ping server every 30s in case something breaks.
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Ping at higher frequency at startup since dependant containers don't start until this one passes health check.
+      start_period: 10s
+      start_interval: 1s
 
   frontend:
     container_name: frontend

@@ -1,15 +1,38 @@
 name: tracksight-backend-frontend
+
 services:
+  nginx:
+    extends:
+      file: ../common.yml
+      service: nginx
+    depends_on:
+      - backend
+      - frontend
+    volumes:
+      - ../nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/htpasswd.template:/etc/nginx/templates/htpasswd.template:ro
+      - ../nginx/resolver.conf.template:/etc/nginx/templates/resolver.conf.template:ro
+    networks:
+      - reverse-proxy
+
   backend:
+    depends_on:
+      influx:
+        condition: service_healthy
     extends:
       file: ../common.yml
       service: backend
+    networks:
+      - reverse-proxy
+
   frontend:
     extends:
       file: ../common.yml
       service: frontend
-    command:
-      [
-        "npm",
-        "start"
-     ]
+    networks:
+      - reverse-proxy
+    command: ["npm", "start"]
+
+networks:
+  reverse-proxy:
+    driver: bridge
