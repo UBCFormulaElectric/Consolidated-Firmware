@@ -16,9 +16,6 @@ using io::adbms::THERMISTORS_PER_SEGMENT;
 
 namespace
 {
-namespace can_tx    = app::can_tx;
-namespace can_utils = app::can_utils;
-
 constexpr float INVALID_VOLTAGE = -0.1f;
 constexpr float INVALID_TEMP    = -40.0f;
 
