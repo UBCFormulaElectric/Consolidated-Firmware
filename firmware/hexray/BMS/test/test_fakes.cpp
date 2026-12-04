@@ -210,6 +210,13 @@ namespace sequence
     void init() {}
     void tick() {}
 } // namespace sequence
+
+namespace soc
+{
+    void init() {}
+    void update() {}
+    void broadcast() {}
+} // namespace soc
 } // namespace app::pack
 
 // Faultlatch

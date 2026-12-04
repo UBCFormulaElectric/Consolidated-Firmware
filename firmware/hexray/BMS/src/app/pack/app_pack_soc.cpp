@@ -1,5 +1,5 @@
-#include "app_soc.hpp"
 #include "app_pack.hpp"
+#include "app_pack_internal.hpp"
 #include "app_canTx.hpp"
 #include "app_tractiveSystem.hpp"
 #include "io_adbms.hpp"
@@ -294,7 +294,7 @@ struct PackData
     app::pack::ThermOpenWireCheckBuffer therm_owc_buffer{};
 };
 
-app::soc::SocBuffer                      soc_buffer{};
+app::pack::SocBuffer                     soc_buffer{};
 uint32_t                                 last_voltage_ms = 0U;
 float                                    charge_out_as   = 0.0f; // A*s out of one cell since last voltage reading
 io::adbms::PackCells<std::optional<Ekf>> filters{};              // One SOC filter per cell, empty until seeded
@@ -310,7 +310,7 @@ const app::pack::CellBroadcaster<float, 2> cell_soc_setters{ app::can_tx::BMS_Ce
 
 } // namespace
 
-namespace app::soc
+namespace app::pack::soc
 {
 
 void init()
@@ -326,12 +326,12 @@ void update()
 {
     PackData d{};
     {
-        const io::semaphore::unique_semaphore lock{ pack::buffer_lock };
-        d.voltage_buffer   = pack::voltage_buffer;
-        d.temp_buffer      = pack::temp_buffer;
-        d.cadc_owc_buffer  = pack::cadc_owc_buffer;
-        d.sadc_owc_buffer  = pack::sadc_owc_buffer;
-        d.therm_owc_buffer = pack::therm_owc_buffer;
+        const io::semaphore::unique_semaphore lock{ buffer_lock };
+        d.voltage_buffer   = voltage_buffer;
+        d.temp_buffer      = temp_buffer;
+        d.cadc_owc_buffer  = cadc_owc_buffer;
+        d.sadc_owc_buffer  = sadc_owc_buffer;
+        d.therm_owc_buffer = therm_owc_buffer;
     }
 
     // Coulomb count every 100 Hz tick: current (4P) × 0.01 s so the filter step uses the average current over the interval
@@ -419,4 +419,4 @@ void broadcast()
     can_tx::BMS_HvBatterySoc_set(static_cast<uint8_t>(std::clamp(soc_buffer.min.value * 100.0f, 0.0f, 100.0f)));
 }
 
-} // namespace app::soc
+} // namespace app::pack::soc
