@@ -166,6 +166,8 @@ if ("${TARGET}" STREQUAL "binary")
 
 elseif ("${TARGET}" STREQUAL "test")
     file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp")
+    # ADBMS pack code is not unit tested, app::pack entry points are stubbed in test_fakes.cpp
+    list(FILTER APP_SRCS EXCLUDE REGEX "/src/app/pack/")
     set(FAKE_SRCS
             #     "${SHARED_FAKES_DIR_CPP}/io_canQueue.cpp"
             "${SHARED_FAKES_DIR_CPP}/io_semaphore.cpp"

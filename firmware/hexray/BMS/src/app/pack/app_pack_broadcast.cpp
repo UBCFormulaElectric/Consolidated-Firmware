@@ -16,11 +16,39 @@ using io::adbms::THERMISTORS_PER_SEGMENT;
 
 namespace
 {
-namespace can_tx    = app::can_tx;
-namespace can_utils = app::can_utils;
-
 constexpr float INVALID_VOLTAGE = -0.1f;
 constexpr float INVALID_TEMP    = -40.0f;
+
+// The backing CAN objects must contain a contiguous sequence of actual T
+// objects. sizeof alone cannot prove this; see note below.
+template <typename T, size_t SEGS_PER_MSG, size_t VALUES_PER_SEG> class ArrayBroadcaster
+{
+    static constexpr size_t    MSG_COUNT = (NUM_SEGMENTS + SEGS_PER_MSG - 1) / SEGS_PER_MSG;
+    std::array<T *, MSG_COUNT> messages_;
+
+  public:
+    template <typename... Messages>
+    explicit ArrayBroadcaster(Messages &...messages) : messages_{ { reinterpret_cast<T *>(&messages)... } }
+    {
+        static_assert(sizeof...(Messages) == MSG_COUNT);
+        static_assert(((sizeof(Messages) == SEGS_PER_MSG * VALUES_PER_SEG * sizeof(T)) && ...));
+    }
+
+    std::span<T, VALUES_PER_SEG> operator[](size_t segment) const
+    {
+        assert(segment < NUM_SEGMENTS);
+
+        const size_t msg   = segment / SEGS_PER_MSG;
+        const size_t first = (segment % SEGS_PER_MSG) * VALUES_PER_SEG;
+
+        return std::span<T, VALUES_PER_SEG>{ messages_[msg] + first, VALUES_PER_SEG };
+    }
+};
+
+template <typename T, size_t SEGS_PER_MSG> using CellBroadcaster = ArrayBroadcaster<T, SEGS_PER_MSG, CELLS_PER_SEGMENT>;
+
+template <typename T, size_t SEGS_PER_MSG>
+using ThermBroadcaster = ArrayBroadcaster<T, SEGS_PER_MSG, THERMISTORS_PER_SEGMENT>;
 
 // One value per battery segment, so access is values[seg], not values[seg][0].
 template <typename T> class SegmentValues
@@ -42,30 +70,30 @@ template <typename T> class SegmentValues
 
 struct CellBroadcastData
 {
-    app::pack::CellBroadcaster<float, 2> cell_voltage_setters{ app::can_tx::BMS_CellVoltages_Seg0_Seg1_getData(),
+    CellBroadcaster<float, 2> cell_voltage_setters{ app::can_tx::BMS_CellVoltages_Seg0_Seg1_getData(),
                                                     app::can_tx::BMS_CellVoltages_Seg2_Seg3_getData(),
                                                     app::can_tx::BMS_CellVoltages_Seg4_Seg5_getData(),
                                                     app::can_tx::BMS_CellVoltages_Seg6_Seg7_getData(),
                                                     app::can_tx::BMS_CellVoltages_Seg8_Seg9_getData() };
 
-    app::pack::CellBroadcaster<app::can_utils::ErrorCode, 5> cell_voltage_error_setters{
+    CellBroadcaster<app::can_utils::ErrorCode, 5> cell_voltage_error_setters{
         app::can_tx::BMS_CellVoltageErrors_Seg0_Seg4_getData(), app::can_tx::BMS_CellVoltageErrors_Seg5_Seg9_getData()
     };
 };
 
 struct TemperatureBroadcastData
 {
-    app::pack::ThermBroadcaster<float, 2> cell_temperature_setters{ app::can_tx::BMS_CellTemps_Seg0_Seg1_getData(),
+    ThermBroadcaster<float, 2> cell_temperature_setters{ app::can_tx::BMS_CellTemps_Seg0_Seg1_getData(),
                                                          app::can_tx::BMS_CellTemps_Seg2_Seg3_getData(),
                                                          app::can_tx::BMS_CellTemps_Seg4_Seg5_getData(),
                                                          app::can_tx::BMS_CellTemps_Seg6_Seg7_getData(),
                                                          app::can_tx::BMS_CellTemps_Seg8_Seg9_getData() };
 
-    app::pack::ThermBroadcaster<app::can_utils::ErrorCode, 5> cell_temperature_error_setters{
+    ThermBroadcaster<app::can_utils::ErrorCode, 5> cell_temperature_error_setters{
         app::can_tx::BMS_CellTempErrors_Seg0_Seg4_getData(), app::can_tx::BMS_CellTempErrors_Seg5_Seg9_getData()
     };
 
-    app::pack::ThermBroadcaster<float, 2> them_voltage_setters{ app::can_tx::BMS_ThermVoltages_Seg0_Seg1_getData(),
+    ThermBroadcaster<float, 2> them_voltage_setters{ app::can_tx::BMS_ThermVoltages_Seg0_Seg1_getData(),
                                                      app::can_tx::BMS_ThermVoltages_Seg2_Seg3_getData(),
                                                      app::can_tx::BMS_ThermVoltages_Seg4_Seg5_getData(),
                                                      app::can_tx::BMS_ThermVoltages_Seg6_Seg7_getData(),
@@ -92,11 +120,11 @@ struct SupplyBroadcastData
 
 struct DiagnosticBroadcastData
 {
-    app::pack::CellBroadcaster<bool, 10>  cadc_owc_ok_setters{ app::can_tx::BMS_CadcCellOpenWireCheckOk_getData() };
-    app::pack::CellBroadcaster<bool, 10>  sadc_owc_ok_setters{ app::can_tx::BMS_SadcCellOpenWireCheckOk_getData() };
-    app::pack::CellBroadcaster<bool, 10>  cell_ov_ok_setters{ app::can_tx::BMS_CellOverVoltageOk_getData() };
-    app::pack::CellBroadcaster<bool, 10>  cell_uv_ok_setters{ app::can_tx::BMS_CellUnderVoltageOk_getData() };
-    app::pack::ThermBroadcaster<bool, 10> therm_owc_ok_setters{ app::can_tx::BMS_ThermistorOpenWireCheckOk_getData() };
+    CellBroadcaster<bool, 10>  cadc_owc_ok_setters{ app::can_tx::BMS_CadcCellOpenWireCheckOk_getData() };
+    CellBroadcaster<bool, 10>  sadc_owc_ok_setters{ app::can_tx::BMS_SadcCellOpenWireCheckOk_getData() };
+    CellBroadcaster<bool, 10>  cell_ov_ok_setters{ app::can_tx::BMS_CellOverVoltageOk_getData() };
+    CellBroadcaster<bool, 10>  cell_uv_ok_setters{ app::can_tx::BMS_CellUnderVoltageOk_getData() };
+    ThermBroadcaster<bool, 10> therm_owc_ok_setters{ app::can_tx::BMS_ThermistorOpenWireCheckOk_getData() };
     SegmentValues<bool>        segment_therm_shdn_ok_setters{ app::can_tx::BMS_SegmentThermShutdownOk_getData() };
     SegmentValues<bool>        segment_self_test_ok_setters{ app::can_tx::BMS_SegmentSelfTestOk_getData() };
     SegmentValues<bool>        segment_supply_ok_setters{ app::can_tx::BMS_SegmentSupplyOk_getData() };
@@ -104,7 +132,7 @@ struct DiagnosticBroadcastData
 
 struct BalancingBroadcastData
 {
-    app::pack::CellBroadcaster<uint8_t, 5> cell_pwm_duty_setters{ app::can_tx::BMS_CellPwmDuty_Seg0_Seg4_getData(),
+    CellBroadcaster<uint8_t, 5> cell_pwm_duty_setters{ app::can_tx::BMS_CellPwmDuty_Seg0_Seg4_getData(),
                                                        app::can_tx::BMS_CellPwmDuty_Seg5_Seg9_getData() };
 };
 
