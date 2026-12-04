@@ -134,7 +134,7 @@ if ("${TARGET}" STREQUAL "binary")
             "${CMAKE_CURRENT_BINARY_DIR}/app"
     )
 
-    target_link_libraries("hexray_BMS_app.elf" PRIVATE "hexray_BMS_stm32" "hexray_BMS_jsoncan" "hexray_BMS_commit_info" "m")
+    target_link_libraries("hexray_BMS_app.elf" PRIVATE "hexray_BMS_stm32" "hexray_BMS_jsoncan" "hexray_BMS_commit_info" "m" "autodiff_interface")
     target_compile_definitions("hexray_BMS_app.elf" PRIVATE BMS)
 
     add_chimera_stm32h7("hexray_BMS_chimera" "${CHIMERA_SRCS}" "${CHIMERA_INCLUDE_DIRS}" "hexray_chimera_v2_proto_cm7")
@@ -206,6 +206,6 @@ elseif ("${TARGET}" STREQUAL "test")
             "${HEADERS_TO_FAKE}"
     )
 
-    target_link_libraries("hexray_BMS_test" PRIVATE "hexray_BMS_jsoncan" "hexray_BMS_fakes" "hexray_BMS_commit_info")
+    target_link_libraries("hexray_BMS_test" PRIVATE "hexray_BMS_jsoncan" "hexray_BMS_fakes" "hexray_BMS_commit_info" "autodiff_interface")
     target_compile_definitions("hexray_BMS_test" PRIVATE STM32H733xx)
 endif ()

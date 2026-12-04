@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "io_semaphore.hpp"
 #include "util_errorCodes.hpp"
@@ -28,6 +29,14 @@ struct BalancingBuffer
 
     uint32_t                            updated_ms = 0U;
     io::adbms::PackCells<result<float>> voltages{};
+};
+
+struct SocBuffer
+{
+    uint32_t                                              updated_ms = 0U;
+    io::adbms::Reading                                    max{};
+    io::adbms::Reading                                    min{};
+    io::adbms::PackCells<std::expected<float, ErrorCode>> soc{};
 };
 
 inline io::adbms::VoltageBuffer       voltage_buffer{};    // Cell voltages
@@ -58,5 +67,12 @@ namespace sequence
     void init(); // Reset readings and start in MEASURE state
     void tick(); // Run ADBMS state machine, updates buffers above
 } // namespace sequence
+
+namespace soc
+{
+    void init();
+    void update();
+    void broadcast();
+} // namespace soc
 
 } // namespace app::pack
