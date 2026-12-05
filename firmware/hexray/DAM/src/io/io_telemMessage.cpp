@@ -25,15 +25,15 @@ Header::Header(const uint8_t *payload, uint8_t payload_length)
     crc        = app::crc32::finalize(c);
 }
 
-TelemCanMsg::TelemCanMsg(const io::CanMsg &rx_msg, uint64_t epoch) : TelemMessage(TelemMessageIds::CAN)
+TelemCanMsg::TelemCanMsg(const io::CanMsg &rx_msg, uint64_t ms_since_boot) : TelemMessage(TelemMessageIds::CAN)
 {
     const uint32_t can_payload_size = rx_msg.dlc; // This is actually the payload length
 
     memset(msg.payload, 0, sizeof(msg.payload));
     memcpy(msg.payload, rx_msg.data.data(), can_payload_size);
 
-    msg.can_id      = rx_msg.std_id;
-    msg.epoch = epoch;
+    msg.can_id        = rx_msg.std_id;
+    msg.ms_since_boot = ms_since_boot;
 
     const uint8_t payload_size =
         static_cast<uint8_t>(sizeof(identifier) + sizeof(msg) - sizeof(msg.payload) + can_payload_size);
