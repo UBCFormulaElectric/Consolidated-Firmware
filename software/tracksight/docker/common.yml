@@ -3,7 +3,7 @@ services:
     container_name: nginx
     build:
       context: ./
-      dockerfile: nginx.Dockerfile
+      dockerfile: ./nginx/nginx.Dockerfile
     restart: unless-stopped
     environment:
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
