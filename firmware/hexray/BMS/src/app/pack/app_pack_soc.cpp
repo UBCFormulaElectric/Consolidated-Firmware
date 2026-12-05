@@ -308,6 +308,13 @@ const app::pack::CellBroadcaster<float, 2> cell_soc_setters{ app::can_tx::BMS_Ce
                                                              app::can_tx::BMS_CellSocs_Seg6_Seg7_getData(),
                                                              app::can_tx::BMS_CellSocs_Seg8_Seg9_getData() };
 
+
+const app::pack::CellBroadcaster<float, 2> cell_soc_var_setters{ app::can_tx::BMS_CellSocVars_Seg0_Seg1_getData(),
+                                                                 app::can_tx::BMS_CellSocVars_Seg2_Seg3_getData(),
+                                                                 app::can_tx::BMS_CellSocVars_Seg4_Seg5_getData(),
+                                                                 app::can_tx::BMS_CellSocVars_Seg6_Seg7_getData(),
+                                                                 app::can_tx::BMS_CellSocVars_Seg8_Seg9_getData() };
+
 } // namespace
 
 namespace app::pack::soc
@@ -404,6 +411,11 @@ void broadcast()
         {
             const auto &cell_soc = soc_buffer.soc[seg][cell];
             cell_soc_setters[seg][cell] = cell_soc ? std::clamp(*cell_soc * 100.0f, 0.0f, 100.0f) : INVALID_SOC;
+
+            // Variance is in SOC fraction^2 in the filter and %^2 on CAN
+            std::optional<Ekf> &filter = filters[seg][cell];
+            cell_soc_var_setters[seg][cell] =
+                filter ? std::clamp(filter->getCovariance()(0, 0) * 1e4f, 0.0f, 25.0f) : INVALID_SOC;
         }
     }
 
