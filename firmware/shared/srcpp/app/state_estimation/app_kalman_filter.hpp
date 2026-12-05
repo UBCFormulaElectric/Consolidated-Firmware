@@ -152,22 +152,6 @@ template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t 
     const N_1 &state() const { return x_; }
     const N_N &covariance() const { return P_; }
 
-    const N_1 estimated_states(const U_1 &inputs, const M_1 &measurements)
-    {
-        predict(inputs);
-        update(measurements);
-        return x_;
-    }
-
-  private:
-    N_N F_, Q_;
-    N_U B_;
-    M_N H_;
-    M_M R_;
-
-    N_1 x_;
-    N_N P_;
-
     void predict(const U_1 &u)
     {
         x_ = F_ * x_ + (B_ * u);
@@ -185,6 +169,22 @@ template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t 
         x_ = x_ + K * (z - (H_ * x_));
         P_ = (N_N::Identity() - K * H_) * P_;
     }
+
+    const N_1 &estimated_states(const U_1 &inputs, const M_1 &measurements)
+    {
+        predict(inputs);
+        update(measurements);
+        return x_;
+    }
+
+  private:
+    N_N F_, Q_;
+    N_U B_;
+    M_N H_;
+    M_M R_;
+
+    N_1 x_;
+    N_N P_;
 };
 
 /**
@@ -254,8 +254,50 @@ template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t 
     const N_1 &state() const { return x_; }
     const N_N &covariance() const { return P_; }
 
+    /**
+     * @brief Predict step: compute Jacobian F, then update state and covariance
+     *
+     * This is called when there is no measurement, only state evolution.
+     * Computes F = df/dx at current state, then:
+     *   x = f(x)
+     *   P = F*P*F^T + Q
+     */
+    void predict(const U_1 &u)
+    {
+        compute_F_eval_states(u); // already evaluates the state vector at the prev instance... that is part of autodiff
+        P_ = F_ * P_ * F_.transpose() + Q_;
+    }
+
+    /**
+     * @brief Update step: compute Jacobian H, then fuse measurement
+     *
+     * Called when a measurement is available.
+     * Computes H = dh/dx at current state, then:
+     *   y = z - h(x)  (measurement innovation)
+     *   S = H*P*H^T + R  (innovation covariance)
+     *   K = P*H^T*S^{-1}  (Kalman gain)
+     *   x = x + K*y  (state update)
+     *   P = (I - K*H)*P  (covariance update)
+     *
+     * @param z Sensor Measurement vector (Mx1)
+     */
+    void update(const M_1 &z)
+    {
+        // the jacobian function works by providing you the jacobian (partial derrivatives of a function with respect to
+        // each variable) and at the same time evaluating
+        compute_H_eval_y(z);
+        const M_M S =
+            H_ * P_ * H_.transpose() +
+            R_; // find the evolution covariance using linearized measurement evolution functions and measurement noise
+        const N_M K = P_ * H_.transpose() *
+                      S.llt().solve(M_M::Identity()); // cholesky decomp to avoid inversing computation overhead
+
+        x_ = x_ + K * y_;
+        P_ = (N_N::Identity() - K * H_) * P_;
+    }
+
     // estimate functions
-    const N_1 estimated_states(U_1 &inputs, M_1 &measurements)
+    const N_1 &estimated_states(const U_1 &inputs, const M_1 &measurements)
     {
         predict(inputs);
         update(measurements);
@@ -337,48 +379,6 @@ template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t 
         for (std::size_t i = 0; i < MEASUREMENTS; ++i)
             y_(static_cast<Eigen::Index>(i)) = z(static_cast<Eigen::Index>(i)) -
                                                static_cast<T>(autodiff::val(z_eval_dual(static_cast<Eigen::Index>(i))));
-    }
-
-    /**
-     * @brief Predict step: compute Jacobian F, then update state and covariance
-     *
-     * This is called when there is no measurement, only state evolution.
-     * Computes F = df/dx at current state, then:
-     *   x = f(x)
-     *   P = F*P*F^T + Q
-     */
-    void predict(U_1 &u)
-    {
-        compute_F_eval_states(u); // already evaluates the state vector at the prev instance... that is part of autodiff
-        P_ = F_ * P_ * F_.transpose() + Q_;
-    }
-
-    /**
-     * @brief Update step: compute Jacobian H, then fuse measurement
-     *
-     * Called when a measurement is available.
-     * Computes H = dh/dx at current state, then:
-     *   y = z - h(x)  (measurement innovation)
-     *   S = H*P*H^T + R  (innovation covariance)
-     *   K = P*H^T*S^{-1}  (Kalman gain)
-     *   x = x + K*y  (state update)
-     *   P = (I - K*H)*P  (covariance update)
-     *
-     * @param z Sensor Measurement vector (Mx1)
-     */
-    void update(const M_1 &z)
-    {
-        // the jacobian function works by providing you the jacobian (partial derrivatives of a function with respect to
-        // each variable) and at the same time evaluating
-        compute_H_eval_y(z);
-        const M_M S =
-            H_ * P_ * H_.transpose() +
-            R_; // find the evolution covariance using linearized measurement evolution functions and measurement noise
-        const N_M K = P_ * H_.transpose() *
-                      S.llt().solve(M_M::Identity()); // cholesky decomp to avoid inversing computation overhead
-
-        x_ = x_ + K * y_;
-        P_ = (N_N::Identity() - K * H_) * P_;
     }
 };
 } // namespace app::state_estimation
