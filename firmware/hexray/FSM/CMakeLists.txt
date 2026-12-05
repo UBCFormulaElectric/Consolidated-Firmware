@@ -42,34 +42,14 @@ set(IO_INCLUDE_DIRS
 
 file(GLOB_RECURSE HW_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/hw/*.cpp")
 set(HW_SHARED_SRCS
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_error.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_can_hx.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_spi.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_usb.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_pwmOutput.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_hardFaultHandler.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_resetReason.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_bootup.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_runTimeStat.cpp"
 )
 set(HW_INCLUDE_DIRS
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/hw"
-        "${SHARED_HW_INCLUDE_DIR}"
-        "${SHARED_HW_INCLUDE_DIR_CPP}"
 )
 
 # chimera sources
 set(CHIMERA_SRCS
-        ${HW_SRCS}
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_error.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_can_hx.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_spi.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_usb.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_pwmOutput.cpp"
-        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_hardFaultHandler.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/chimera.cpp"
 )
-set(CHIMERA_INCLUDE_DIRS ${HW_INCLUDE_DIRS} ${IO_INCLUDE_DIRS})
+set(CHIMERA_INCLUDE_DIRS)
 
 if ("${TARGET}" STREQUAL "binary")
     set(ARM_CORE "cm33")
