@@ -16,41 +16,42 @@ namespace app
  * @return controller output/"effort"
  */
 
-[[nodiscard]] float PID::compute(const float setpoint, const float input, const float disturbance)
+[[nodiscard]] float PID::compute(const float setpoint, const float input, const float disturbance, const Gains &g)
 {
     error = setpoint - input;
 
-    integral += error * sample_time;
+    integral += error * conf_.sample_time;
+
+    // Conditional Anti-Windup
+    if (conf_.clamp_integral)
+    {
+        integral = std::clamp(integral, conf_.min_integral, conf_.max_integral);
+    }
 
     // First order exponential smoothing (https://en.wikipedia.org/wiki/Exponential_smoothing)
-    float raw_derivative = (error - prev_error) / sample_time;
-    derivative           = smoothing_coeff * raw_derivative + (1.0f - smoothing_coeff) * prev_derivative;
+    float raw_derivative = (error - prev_error) / conf_.sample_time;
+    derivative           = conf_.smoothing_coeff * raw_derivative + (1.0f - conf_.smoothing_coeff) * prev_derivative;
 
     // Feed Forward
     float u_ff = 0.0f;
-    if (feed_forward)
+    if (conf_.feed_forward)
     {
-        u_ff = Kff * disturbance;
+        u_ff = conf_.Kff * disturbance;
     }
 
-    float output = Kp * error + Ki * integral + Kd * derivative + u_ff;
+    float output = g.Kp * error + g.Ki * integral + g.Kd * derivative + u_ff;
 
     // Anti-Windup with back calculation (https://www.cds.caltech.edu/~murray/books/AM08/pdf/am08-pid_04Mar10.pdf)
     // equation 10.16
-    if (back_calculation)
+    if (conf_.back_calculation)
     {
-        float out_clamp = std::clamp(output, out_min, out_max);
-        integral += Kb * (out_clamp - output);
+        float out_clamp = std::clamp(output, conf_.out_min, conf_.out_max);
+        integral += g.Kb * (out_clamp - output);
     }
 
-    if (clamp_output)
+    if (conf_.clamp_output)
     {
-        output = std::clamp(output, out_min, out_max);
-    }
-    // Conditional Anti-Windup
-    if (clamp_integral)
-    {
-        integral = std::clamp(integral, min_integral, max_integral);
+        output = std::clamp(output, conf_.out_min, conf_.out_max);
     }
 
     prev_error       = error;
@@ -62,7 +63,9 @@ namespace app
 
 void PID::reset()
 {
+    error            = 0.0f;
     integral         = 0.0f;
+    derivative       = 0.0f;
     prev_derivative  = 0.0f;
     prev_disturbance = 0.0f;
     prev_error       = 0.0f;

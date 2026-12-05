@@ -8,10 +8,7 @@ using namespace app::controls::params;
 namespace app::controls::actuation::speed_controller
 {
 static constexpr app::PID::Config PID_SPEED_config{
-    .Kp               = 0.2f,
-    .Ki               = 4.0f,
-    .Kd               = 0.0f,
-    .Kb               = 0.0f,
+    .base_gains{ .Kp = 9000.0f, .Ki = 0.0f, .Kd = 0.0f, .Kb = 0.0f },
     .Kff              = 1.0f,
     .smoothing_coeff  = 1.0f,
     .out_max          = 21.0f,
