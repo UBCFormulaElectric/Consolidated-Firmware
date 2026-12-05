@@ -33,13 +33,13 @@ void broadcast()
 {
     const float ts_voltage  = getVoltage();
     const float ts_current  = getCurrent();
-    const float ts_power_kw = ts_voltage * ts_current * W_TO_KW;
+    const float ts_power_kw = ts_voltage * ts_current * W_TO_KW; // discharging is positive
 
     const bool ts_voltage_sns_diag_state = io::ts::getVoltageSnsDiagState();
     const bool ts_current_sns_diag_state = io::ts::getCurrentSnsDiagState();
     const bool ts_overcurrent_warning =
         overcurrent_warning_timer.runIfCondition(!IS_IN_RANGE(
-            MAX_TS_DISCHARGE_CURRENT_AMPS, MAX_TS_CHARGE_CURRENT_AMPS, ts_current)) == Timer::TimerState::EXPIRED;
+            MAX_TS_CHARGE_CURRENT_AMPS, MAX_TS_DISCHARGE_CURRENT_AMPS, ts_current)) == Timer::TimerState::EXPIRED;
 
     app::can_tx::BMS_TractiveSystemVoltage_set(ts_voltage);
     app::can_tx::BMS_TractiveSystemCurrent_set(ts_current);

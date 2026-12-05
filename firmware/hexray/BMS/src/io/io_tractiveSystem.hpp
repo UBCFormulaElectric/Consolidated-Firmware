@@ -17,14 +17,14 @@ float getVoltage();
 /**
  * Convert the given ADC voltage to high resolution main current
  * @note This correspond to output 1 of DHAB S/124 (+/- 75A):
- * @return Main current from high resolution sensor.
+ * @return Main current from high resolution sensor, in A. Discharging is positive, charging is negative.
  */
 float getCurrentHighResolution();
 
 /**
  * Convert the given ADC voltage to low resolution main current
  * @note This corresponds to output 2 of DHAB S/124 (+/- 500A):
- * @return Main current from low resolution sensor.
+ * @return Main current from low resolution sensor, in A. Discharging is positive, charging is negative.
  */
 float getCurrentLowResolution();
 
