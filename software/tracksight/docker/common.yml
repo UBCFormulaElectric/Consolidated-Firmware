@@ -1,6 +1,9 @@
 services:
   nginx:
-    image: nginx:alpine
+    container_name: nginx
+    build:
+      context: ./
+      dockerfile: nginx.Dockerfile
     restart: unless-stopped
     environment:
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
