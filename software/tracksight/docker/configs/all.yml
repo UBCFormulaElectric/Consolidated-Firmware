@@ -1,9 +1,25 @@
 name: tracksight-docker
+
 services:
+  nginx:
+    extends:
+      file: ../common.yml
+      service: nginx
+    ports:
+      - "${NGINX_HOST_PORT}:80"
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - reverse-proxy
+
   influx:
     extends:
       file: ../common.yml
       service: influx
+    networks:
+      - backend-network
+
   backend:
     depends_on:
       influx:
@@ -11,15 +27,23 @@ services:
     extends:
       file: ../common.yml
       service: backend
+    networks:
+      - reverse-proxy
+      - backend-network
+
   frontend:
     extends:
       file: ../common.yml
       service: frontend
-    command:
-      [
-        "npm",
-        "start"
-     ]
+    networks:
+      - reverse-proxy
+    command: ["npm", "start"]
 
 volumes:
   influxdb:
+
+networks:
+  reverse-proxy:
+    driver: bridge
+  backend-network:
+    driver: bridge

@@ -1,15 +1,36 @@
 name: tracksight-backend-frontend
+
 services:
+  nginx:
+    extends:
+      file: ../common.yml
+      service: nginx
+    ports:
+      - "${NGINX_HOST_PORT}:80"
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - reverse-proxy
+
   backend:
+    depends_on:
+      influx:
+        condition: service_healthy
     extends:
       file: ../common.yml
       service: backend
+    networks:
+      - reverse-proxy
+
   frontend:
     extends:
       file: ../common.yml
       service: frontend
-    command:
-      [
-        "npm",
-        "start"
-     ]
+    networks:
+      - reverse-proxy
+    command: ["npm", "start"]
+
+networks:
+  reverse-proxy:
+    driver: bridge
