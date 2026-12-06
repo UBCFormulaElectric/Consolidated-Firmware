@@ -9,9 +9,7 @@
 #include "app_canUtils.hpp"
 #include "io_canRx.hpp"
 #include "io_canTx.hpp"
-#include "app_segments.hpp"
-
-#define ADBMS_CONVERSION_PERIOD_MS (1000U)
+#include "app_pack.hpp"
 
 class BMSBaseTest : public EcuTestBase
 {
@@ -29,21 +27,16 @@ class BMSBaseTest : public EcuTestBase
         app::can_rx::VC_State_update(app::can_utils::VCState::VC_INIT_STATE);
         app::can_rx::Debug_CellBalancing_Request_update(false);
 
-        fakes::adbms::setPackVoltageEvenly(3.8f * NUM_SEGMENTS * CELLS_PER_SEGMENT);
-        fakes::adbms::setHealthyConfigs();
         fakes::ts::setVoltage(0.0f);
+        app::pack::voltage_buffer.pack_voltage = 532.0f; // 140 cells * 3.8 V, app::pack::sequence is stubbed out
 
         jobs_init();
 
         register_task(jobs_run1Hz_tick, 1000);
         register_task(jobs_run100Hz_tick, 10);
         register_task(jobs_run1kHz_tick, 1);
-        register_task(jobs_runAdbmsVoltages_tick, 500);
-        register_task(jobs_runAdbmsConfigs_tick, 100);
-        register_task(jobs_runAdbmsAux_tick, 1200);
-        register_task(jobs_runAdbmsCellOwc_tick, 1000);
 
-        // Allow time for all jobs to run at least once for things like voltage arrays to update
+        // Allow time for all jobs to run at least once
         LetTimePass(1000);
     }
     void board_teardown() override {}
@@ -74,13 +67,15 @@ class BMSBaseTest : public EcuTestBase
         app::can_tx::BMS_Fault_CellOvervoltage_set(false);
         app::can_tx::BMS_Fault_CellUndervoltage_set(false);
         app::can_tx::BMS_Fault_CellOvertemp_set(false);
-        app::can_tx::BMS_Fault_HealthError_set(false);
+        app::can_tx::BMS_Fault_DiagnosticError_set(false);
+        app::can_tx::BMS_Fault_StaleData_set(false);
 
         app::can_tx::BMS_Fault_CellOvervoltage_Count_set(0);
         app::can_tx::BMS_Fault_CellOpenWire_Count_set(0);
         app::can_tx::BMS_Fault_CellUndervoltage_Count_set(0);
         app::can_tx::BMS_Fault_CellOvertemp_Count_set(0);
-        app::can_tx::BMS_Fault_HealthError_Count_set(0);
+        app::can_tx::BMS_Fault_DiagnosticError_Count_set(0);
+        app::can_tx::BMS_Fault_StaleData_Count_set(0);
     }
 
     void SetImdCondition(const app::can_utils::ImdConditionName condition_name)
