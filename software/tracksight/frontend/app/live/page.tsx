@@ -5,6 +5,7 @@ import { DisplayControlProvider } from "@/components/PausePlayControl";
 import SyncedGraphContainer from "@/components/SyncedGraphContainer";
 import AlertTimeline from "@/components/widgets/AlertTimeline";
 import { useWidgetManager, WidgetManager } from "@/components/widgets/WidgetManagerContext";
+import { IS_MOCK } from "@/lib/constants";
 import { LiveSignalStoreProvider } from "@/lib/contexts/signalStores/LiveSignalStoreContext";
 import { MockSignalStoreProvider } from "@/lib/contexts/signalStores/MockSignalStoreContext";
 import { getMockSignalCatalog } from "@/lib/mock/catalog";
@@ -14,15 +15,13 @@ import { useEffect } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 
-const USE_MOCK_DATA = process.env.NEXT_PUBLIC_USE_MOCK_DATA === "true";
-
 function Content() {
     const { initializedFromLocalStorage, replaceWidgets } = useWidgetManager();
-    const DataSourceProvider = USE_MOCK_DATA ? MockSignalStoreProvider : LiveSignalStoreProvider;
+    const DataSourceProvider = IS_MOCK ? MockSignalStoreProvider : LiveSignalStoreProvider;
 
     useEffect(() => {
         // ?mockCharts=N swaps in N random charts for stress testing, then drops the param so a reload keeps them
-        if (!USE_MOCK_DATA || !initializedFromLocalStorage) return;
+        if (!IS_MOCK || !initializedFromLocalStorage) return;
 
         const count = readMockParam("mockCharts");
         if (!count) return;
