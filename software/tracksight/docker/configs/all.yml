@@ -7,6 +7,9 @@ services:
       service: nginx
     ports:
       - "${NGINX_HOST_PORT}:80"
+    environment:
+      NGINX_USER: ${NGINX_USER:?NGINX_USER must be set in envs/docker.env}
+      NGINX_PASSWORD: ${NGINX_PASSWORD:?NGINX_PASSWORD must be set in envs/docker.env}
     depends_on:
       - backend
       - frontend
@@ -27,6 +30,10 @@ services:
     extends:
       file: ../common.yml
       service: backend
+    environment:
+      CAN_BUS_DIR: /backend/can_bus
+      INFLUXDB_URL: http://influx:8086
+      BACKEND_PORT: "5000"
     networks:
       - reverse-proxy
       - backend-network
@@ -37,6 +44,8 @@ services:
       service: frontend
     networks:
       - reverse-proxy
+    environment:
+      API_BASE_URL: http://backend:5000
     command: ["npm", "start"]
 
 volumes:

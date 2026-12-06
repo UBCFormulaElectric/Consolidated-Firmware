@@ -16,6 +16,10 @@ services:
         condition: service_healthy
     ports:
       - "${BACKEND_HOST_PORT}:5000"
+    environment:
+      CAN_BUS_DIR: /backend/can_bus
+      INFLUXDB_URL: http://influx:8086
+      BACKEND_PORT: "5000"
     extends:
       file: ../common.yml
       service: backend
