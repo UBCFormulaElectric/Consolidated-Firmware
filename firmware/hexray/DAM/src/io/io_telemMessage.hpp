@@ -28,7 +28,7 @@ struct [[gnu::packed]] Header
     uint8_t  payload_size;
     uint32_t crc;
     Header() = default;
-    Header(const uint8_t *payload, uint8_t payload_length);
+    explicit Header(uint8_t payload_length);
 };
 
 // Enforce incase packed ever gets ignored/messed up. Sanity
@@ -50,7 +50,12 @@ struct [[gnu::packed]] TelemMessage
     Header              header;
     TypeAndRebootCounts identifier;
 
-    explicit TelemMessage(TelemMessageIds id, uint8_t reboot_count) : header(), identifier{ .telem_id_type = static_cast<uint8_t>(id), .reboot_count = reboot_count } {}
+    explicit TelemMessage(TelemMessageIds id)
+      : header(), identifier{ .telem_id_type = static_cast<uint8_t>(id), .reboot_count = 0 }
+    {
+    }
+
+    void finalize(uint8_t boot_count);
 
     [[nodiscard]] size_t                   wireSize() const { return sizeof(Header) + header.payload_size; }
     [[nodiscard]] std::span<const uint8_t> asBytes() const
@@ -63,7 +68,7 @@ struct [[gnu::packed]] TelemCanMsg : TelemMessage
 {
     CanMsgBody msg;
     TelemCanMsg() : TelemMessage(TelemMessageIds::CAN) {}
-    explicit TelemCanMsg(const io::CanMsg &rx_msg, uint64_t ms_since_boot);
+    explicit TelemCanMsg(const io::CanMsg &rx_msg);
 };
 
 struct [[gnu::packed]] BootInfo : TelemMessage
