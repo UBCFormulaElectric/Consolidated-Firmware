@@ -41,6 +41,9 @@ def all_goto_bootloader(live: Live, bootloaders: List[bootloader.Bootloader]) ->
     live.console.log("Putting all boards into bootloader mode")
     bootload_task = progress.add_task("Jump to Bootloader")
     failed: List[boards.Board] = []
+    first_boards = [b for b in bootloaders if b.board.power_cycles_others]
+    last_boards = [b for b in bootloaders if not b.board.power_cycles_others]
+    bootloaders = first_boards + last_boards
     for b_idx, bootload_board in enumerate(bootloaders):
         progress.update(
             task_id=bootload_task,
@@ -66,6 +69,9 @@ def all_goto_app(live: Live, bootloaders: List[bootloader.Bootloader]) -> List[b
     live.console.log("Pushing all boards out of bootloader mode")
     app_task = progress.add_task("Jump to App")
     failed: List[boards.Board] = []
+    first_boards = [b for b in bootloaders if not b.board.power_cycles_others]
+    last_boards = [b for b in bootloaders if b.board.power_cycles_others]
+    bootloaders = first_boards + last_boards
     for b_idx, bootload_board in enumerate(bootloaders):
         progress.update(
             task_id=app_task,
@@ -184,10 +190,25 @@ def update(
             live.console.log(
                 f"[bold green]Firmware update successfully ({num_boards} board{'s' if num_boards > 1 else ''} updated)"
             )
+
+        # If any board we meant to flash failed or never entered bootloader, keep the boards that power cycle
+        # others (VC) in bootloader. Their app turns the efuses off on startup, which would power cycle the
+        # failed boards out of bootloader and into old/mismatched app code.
+        update_had_failure = bool(failed_boards or skipped_boards)
+        held_boards = [
+            session.board
+            for session in hexray_bootloaders
+            if update_had_failure
+            and session.board.power_cycles_others
+            and session.board not in failed_boards
+            and session.board not in not_in_bootloader
+        ]
         app_sessions = [
             session
             for session in hexray_bootloaders
-            if session.board not in failed_boards and session.board not in not_in_bootloader
+            if session.board not in failed_boards
+            and session.board not in not_in_bootloader
+            and session.board not in held_boards
         ]
         app_failed_boards = all_goto_app(live, app_sessions)
 
@@ -197,10 +218,22 @@ def update(
             problems.append(f"not updated, never entered bootloader: {', '.join(b.name for b in skipped_boards)}")
         if failed_boards:
             problems.append(f"update failed, still in bootloader: {', '.join(b.name for b in failed_boards)}")
+        if held_boards:
+            problems.append(
+                f"held in bootloader so their efuses stay on and the failed boards stay in bootloader: "
+                f"{', '.join(b.name for b in held_boards)}"
+            )
         if app_failed_boards:
             problems.append(f"did not start their app: {', '.join(b.name for b in app_failed_boards)}")
         if problems:
-            raise RuntimeError("; ".join(problems) + ". Rerun CANup to retry these boards.")
+            message = "; ".join(problems) + ". Rerun CANup to retry these boards."
+            if held_boards:
+                message += (
+                    f" DO NOT power cycle the car before rerunning: a power cycle sends "
+                    f"{', '.join(b.name for b in held_boards)} to its app, which turns the efuses off and boots "
+                    f"the failed boards into their old app code."
+                )
+            raise RuntimeError(message)
 
 
 def erase(bus: can.Bus, configs: List[boards.Board], is_fd: bool, router: can_router.CanRouter) -> None:
@@ -289,12 +322,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # Load config and binary.
+    # convert to dict then list to remove duplicates while preserving order.
+    # this removes the hash-seed coin flip but makes it deterministic and repeatable.
     c: list[boards.Board] = list(
-        {
+        dict.fromkeys(
             board
             for config_name in args.config.split(",")
             for board in boards.CONFIGS[config_name.strip()]
-        }
+        )
     )
 
     fdcan_args = {
