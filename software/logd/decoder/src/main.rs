@@ -1,7 +1,7 @@
 use std::{
     io,
     path::PathBuf,
-    process
+    process::ExitCode
 };
 
 use pico_args::Arguments;
@@ -12,7 +12,7 @@ use decoder::Decoder;
 use format::Record;
 use cli::{
     parse_args,
-    Cli
+    Parsed
 };
 
 const HELP: &str = "\
@@ -30,23 +30,22 @@ struct Args {
     outdir: PathBuf
 }
 
-fn parse_decoder_args() -> Cli<Args> {
-    parse_args(HELP, |a| {
-        Ok(Args {    
-            indir: a.value_from_str(["-i", "--indir"])?,
-            outdir: a.value_from_str(["-o", "--outdir"])?,
-        })
-    })
-}
-
 fn run(args: &Args) -> io::Result<()> {
     let _ = args;
+    Ok(())
 }
 
 fn main() -> ExitCode {
-    let args = match parse_decoder_args() {
-        Cli::Run(a) => a,
-        Cli::Exit(code) => return code,
+    let extract = |a: &mut Arguments| {
+        Ok(Args {
+            indir: a.value_from_str(["-i", "--indir"])?,
+            outdir: a.value_from_str(["-o", "--outdir"])?,
+        })
+    };
+
+    let args = match parse_args(HELP, extract) {
+        Parsed::Args(a) => a,
+        Parsed::Exit(code) => return code,
     };
 
     // todo: check if indir and outdir exist

@@ -12,13 +12,14 @@ use socketcan::{
     CanFdSocket,
     Socket
 };
+use pico_args::Arguments;
 
 mod logger;
 
 use logger::Logger;
 use cli::{
     parse_args,
-    Cli
+    Parsed
 };
 use format::{
     Record,
@@ -40,15 +41,6 @@ args:
 struct Args {
     iname: String,
     outdir: PathBuf,
-}
-
-fn parse_logger_args() -> Cli<Args> {
-    parse_args(HELP, |a| {
-        Ok(Args {
-            iname: a.value_from_str(["-i", "--iname"])?,
-            outdir: a.value_from_str(["-o", "--outdir"])?,
-        })
-    })
 }
 
 fn run(args: &Args) -> io::Result<()> {
@@ -91,9 +83,16 @@ fn run(args: &Args) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
-    let args = match parse_logger_args() {
-        Cli::Run(a) => a,
-        Cli::Exit(code) => return code,
+    let extract = |a: &mut Arguments| {
+        Ok(Args {
+            iname: a.value_from_str(["-i", "--iname"])?,
+            outdir: a.value_from_str(["-o", "--outdir"])?,
+        })
+    };
+
+    let args = match parse_args(HELP, extract) {
+        Parsed::Args(a) => a,
+        Parsed::Exit(code) => return code,
     };
 
     // todo: check if interface is up?

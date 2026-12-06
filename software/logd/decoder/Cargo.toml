@@ -8,5 +8,6 @@ name = "decoder"
 path = "src/main.rs"
 
 [dependencies]
+cli = { workspace = true }
 format = { workspace = true }
 pico-args = { workspace = true }
