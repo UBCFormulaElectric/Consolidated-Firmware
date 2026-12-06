@@ -51,6 +51,13 @@ SEND_TIMEOUT_S = 2 # how long to keep retrying a send while the adapter's transm
 SEND_RETRY_DELAY_S = 0.001 # pause between send retries, so a full queue doesn't busy-spin and starve other threads
 
 
+class PowerCycledError(RuntimeError):
+    """
+    Raised when a board that powers the others (VC) dropped into its app mid-flash, which power cycles
+    every board it powers. Retrying is pointless (and retrying the VC would reset it again).
+    """
+
+
 class Bootloader:
     bus: can.Bus
     ih: Optional[intelhex.IntelHex]
@@ -69,7 +76,12 @@ class Bootloader:
         ih: Optional[intelhex.IntelHex] = None,
         timeout: int = 1,
         is_fd: bool = False,
+        power_cycled: Optional[threading.Event] = None,
     ) -> None:
+        """
+        :param power_cycled: Set when a board that powers the others dropped into its app mid-flash.
+            Once set, sends and waits raise PowerCycledError instead of timing out.
+        """
         self.bus: can.Bus = bus
         self.rx_queue: queue.Queue[can.Message] = rx_queue
         self.ih: intelhex.IntelHex = ih
@@ -77,6 +89,7 @@ class Bootloader:
         self.timeout: int = timeout
         self.ui_callback: Callable = ui_callback
         self.is_fd = is_fd
+        self.power_cycled = power_cycled
 
     def goto_bootloader(self, retry: bool = False, retry_delay: float = 0.5) -> bool:
         """
@@ -265,6 +278,9 @@ class Bootloader:
                 can_msg = self._await_can_msg(
                     validator=lambda msg: msg.arbitration_id == (self.board.boot_id_range_start | PROGRAM_ID_FAILED_LOWBITS) or msg.arbitration_id == (self.board.boot_id_range_start | PROGRAM_DONE_LOWBITS),
                     timeout=1,
+                    # The send loop raises on a drop and stops this thread, so don't raise here too
+                    # (an exception in this thread would just print a traceback).
+                    abortable=False,
                 )
                 if can_msg is None:
                     continue
@@ -465,7 +481,9 @@ class Bootloader:
         With several boards programming in parallel the queue can fill faster than the bus drains it.
 
         :throws: TimeoutError if the message still can't be queued after SEND_TIMEOUT_S.
+        :throws: PowerCycledError if a board that powers the others dropped into its app.
         """
+        self._raise_if_power_cycled()
         start = time.time()
         while True:
             try:
@@ -478,17 +496,27 @@ class Bootloader:
                     ) from e
                 time.sleep(SEND_RETRY_DELAY_S)
 
+    def _raise_if_power_cycled(self) -> None:
+        if self.power_cycled is not None and self.power_cycled.is_set():
+            raise PowerCycledError(
+                f"{self.board.name}: aborted, a board that powers the others dropped into its app mid-flash"
+            )
+
     def _await_can_msg(
-        self, validator: Callable[[can.Message], Optional[bool]], timeout: int = 5
+        self, validator: Callable[[can.Message], Optional[bool]], timeout: int = 5, abortable: bool = True
     ) -> Optional[can.Message]:
         """
         Helper function to await a CAN msg response within a timeout, with a validator function.
 
+        :param abortable: Raise PowerCycledError (checked about once a second) if a board that powers
+            the others dropped into its app.
         """
         assert validator is not None
 
         start = time.time()
         while time.time() - start < timeout:
+            if abortable:
+                self._raise_if_power_cycled()
             try:
                 rx_msg = self.rx_queue.get(timeout=1) # rx_queue.get rasises exception queue.Empty unlike bus.recv so we try catch the call
             except queue.Empty:

@@ -20,6 +20,7 @@ from typing import Callable
 import boards
 import bootloader
 import can_router
+import drop_watcher
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 console = Console()
@@ -102,6 +103,10 @@ def update_with_retries(session: bootloader.Bootloader, live: Live) -> None:
                 raise TimeoutError(f"Bootloader for {session.board.name} did not re-enter bootloader mode")
             session.update()
             return
+        except bootloader.PowerCycledError:
+            # Don't retry: this board was just power cycled, and retrying the VC would send GO_TO_BOOT
+            # to its app, resetting it and power cycling everyone again.
+            raise
         except (RuntimeError, TimeoutError, can.CanError) as e:
             live.console.log(f"[yellow]{session.board.name} attempt {attempt}/{MAX_UPDATE_ATTEMPTS} failed: {e}")
             if attempt == MAX_UPDATE_ATTEMPTS:
@@ -116,7 +121,7 @@ def make_ui_callback(task_id: TaskID, board_name:str) -> Callable[[str, int, int
 
 def update(
     bus: can.Bus, configs: List[boards.Board], build_dir: str, is_fd: bool, only: bool, router: can_router.CanRouter,
-    max_workers: Optional[int] = None,
+    watcher: drop_watcher.PowerCyclerDropWatcher, max_workers: Optional[int] = None,
 ) -> None:
     """Update and handle UI."""
     num_boards = len(configs)
@@ -128,7 +133,8 @@ def update(
             ui_callback=make_ui_callback(board_tasks[board], board.name),
             ih=intelhex.IntelHex(os.path.join(build_dir, board.path)),
             is_fd=is_fd,
-            rx_queue=router.queue_for(board)
+            rx_queue=router.queue_for(board),
+            power_cycled=watcher.dropped,
         )
         for board in configs
     ]
@@ -142,7 +148,8 @@ def update(
             ui_callback=lambda *args: None, # *args accepts any num of args and lambda ignores all
             ih=intelhex.IntelHex(os.path.join(build_dir, board.path)),
             is_fd=is_fd,
-            rx_queue=router.queue_for(board)
+            rx_queue=router.queue_for(board),
+            power_cycled=watcher.dropped,
         )
         for board in boards_to_bootload
     ]
@@ -150,6 +157,15 @@ def update(
     with Live(Group(status, progress), transient=True) as live:
         # Boards that never reached bootloader mode are skipped: they aren't flashed or sent to app.
         not_in_bootloader = all_goto_bootloader(live, hexray_bootloaders)
+
+        # Watch the boards that power the others (VC) only once they're confirmed in bootloader, so their
+        # app traffic from before GO_TO_BOOT isn't mistaken for a drop.
+        watcher.arm(
+            session.board
+            for session in hexray_bootloaders
+            if session.board.power_cycles_others and session.board not in not_in_bootloader
+        )
+
         flash_sessions = [session for session in bootloaders if session.board not in not_in_bootloader]
         for board in configs:
             if board in not_in_bootloader:
@@ -179,44 +195,67 @@ def update(
                     future.result()
                     live.console.log(f"[green]{bootload_board.board.name} updated successfully")
                     progress.update(task_id, description=f"[green]{bootload_board.board.name}: done")
+                except bootloader.PowerCycledError as e:
+                    failed_boards.append(bootload_board.board)
+                    live.console.log(f"[red]{e}")
+                    progress.update(task_id, description=f"[red]{bootload_board.board.name}: power cycled")
                 except (RuntimeError, TimeoutError, can.CanError) as e:
                     failed_boards.append(bootload_board.board)
                     live.console.log(f"[red]{bootload_board.board.name} failed after {MAX_UPDATE_ATTEMPTS} attempts: {e}")
                     progress.update(task_id, description=f"[red]{bootload_board.board.name}: failed")
+        # Stop watching before deciding who goes to app: the VC's app starting is expected from here on.
+        watcher.disarm()
+        dropped_board = watcher.dropped_board if watcher.dropped.is_set() else None
         for task_id in board_tasks.values():
             progress.remove_task(task_id)
         skipped_boards = [board for board in configs if board in not_in_bootloader]
-        if not failed_boards and not skipped_boards:
+        if not failed_boards and not skipped_boards and dropped_board is None:
             live.console.log(
                 f"[bold green]Firmware update successfully ({num_boards} board{'s' if num_boards > 1 else ''} updated)"
             )
 
-        # If any board we meant to flash failed or never entered bootloader, keep the boards that power cycle
-        # others (VC) in bootloader. Their app turns the efuses off on startup, which would power cycle the
-        # failed boards out of bootloader and into old/mismatched app code.
-        update_had_failure = bool(failed_boards or skipped_boards)
-        held_boards = [
-            session.board
-            for session in hexray_bootloaders
-            if update_had_failure
-            and session.board.power_cycles_others
-            and session.board not in failed_boards
-            and session.board not in not_in_bootloader
-        ]
-        app_sessions = [
-            session
-            for session in hexray_bootloaders
-            if session.board not in failed_boards
-            and session.board not in not_in_bootloader
-            and session.board not in held_boards
-        ]
-        app_failed_boards = all_goto_app(live, app_sessions)
+        if dropped_board is not None:
+            # The VC is already running its app and everything it powers was just power cycled, so there is
+            # nothing to hold and nobody to send to app: boards that finished are already in their new app,
+            # boards that didn't are wherever their bootloader left them (old app if it was still valid).
+            live.console.log(f"[bold red]{dropped_board.name} dropped into its app mid-flash, skipping jump to app")
+            held_boards: List[boards.Board] = []
+            app_failed_boards: List[boards.Board] = []
+        else:
+            # If any board we meant to flash failed or never entered bootloader, keep the boards that power cycle
+            # others (VC) in bootloader. Their app turns the efuses off on startup, which would power cycle the
+            # failed boards out of bootloader and into old/mismatched app code.
+            update_had_failure = bool(failed_boards or skipped_boards)
+            held_boards = [
+                session.board
+                for session in hexray_bootloaders
+                if update_had_failure
+                and session.board.power_cycles_others
+                and session.board not in failed_boards
+                and session.board not in not_in_bootloader
+            ]
+            app_sessions = [
+                session
+                for session in hexray_bootloaders
+                if session.board not in failed_boards
+                and session.board not in not_in_bootloader
+                and session.board not in held_boards
+            ]
+            app_failed_boards = all_goto_app(live, app_sessions)
 
         # Report every problem together at the end, so one board can't hide another.
         problems = []
+        if dropped_board is not None:
+            problems.append(
+                f"{dropped_board.name} dropped out of its bootloader into its app mid-flash, which power cycled "
+                f"every board it powers (check the {dropped_board.name} for a reset reason)"
+            )
         if skipped_boards:
             problems.append(f"not updated, never entered bootloader: {', '.join(b.name for b in skipped_boards)}")
-        if failed_boards:
+        if failed_boards and dropped_board is not None:
+            # After the power cycle these are in their old app if it was still valid, or in bootloader if not.
+            problems.append(f"update did not finish before the power cycle: {', '.join(b.name for b in failed_boards)}")
+        elif failed_boards:
             problems.append(f"update failed, still in bootloader: {', '.join(b.name for b in failed_boards)}")
         if held_boards:
             problems.append(
@@ -353,11 +392,12 @@ if __name__ == "__main__":
         **(fdcan_args if args.fd else {}),
     ) as bus:
         router = can_router.CanRouter(c + boards.hexray_boards)
-        with can.Notifier(bus, [router]):
+        watcher = drop_watcher.PowerCyclerDropWatcher()
+        with can.Notifier(bus, [router, watcher, can.BLFWriter("can_log.blf")]):
             if args.erase:
                 erase(bus=bus, configs=c, is_fd=args.fd, router=router)
             else:
                 update(
                     bus=bus, configs=c, build_dir=args.build, is_fd=args.fd, only=args.only, router=router,
-                    max_workers=args.max_workers,
+                    watcher=watcher, max_workers=args.max_workers,
                 )
