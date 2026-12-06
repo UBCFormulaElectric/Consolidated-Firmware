@@ -37,6 +37,10 @@ class Board:
     app_id_range_start: int
     mcu: Microcontroller
     path: str
+    # this was added because VC powercycles the other boards, which means it needs to be flashed first. 
+    # This makes it so the other boards dont get put into bootloader then vc power cycles putting the 
+    # other boards back into app code causing them to not be able to be flashed.
+    power_cycles_others: bool
 
     def __hash__(self) -> int:
         return hash(
@@ -127,6 +131,7 @@ hexray_FSM = Board(
     boot_id_range_start=0x10000000,
     app_id_range_start=600,
     mcu=STM32H562_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "hexray", "FSM", "hexray_FSM_app_metadata.hex"),
 )
 hexray_RSM = Board(
@@ -134,6 +139,7 @@ hexray_RSM = Board(
     boot_id_range_start=0x14000000,
     app_id_range_start=700,
     mcu=STM32H562_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "hexray", "RSM", "hexray_RSM_app_metadata.hex"),
 )
 hexray_CRIT = Board(
@@ -141,6 +147,7 @@ hexray_CRIT = Board(
     boot_id_range_start=0x18000000,
     app_id_range_start=900,
     mcu=STM32H562_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "hexray", "CRIT", "hexray_CRIT_app_metadata.hex"),
 )
 hexray_DAM = Board(
@@ -148,6 +155,7 @@ hexray_DAM = Board(
     boot_id_range_start=0x0C000000,
     app_id_range_start=800,
     mcu=STM32H562_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "hexray", "DAM", "hexray_DAM_app_metadata.hex"),
 )
 hexray_VC = Board(
@@ -155,6 +163,7 @@ hexray_VC = Board(
     boot_id_range_start=0x08000000,
     app_id_range_start=500,
     mcu=STM32H733_MCU,
+    power_cycles_others=True,
     path=os.path.join("firmware", "hexray", "VC", "hexray_VC_app_metadata.hex"),
 )
 hexray_BMS = Board(
@@ -162,14 +171,19 @@ hexray_BMS = Board(
     boot_id_range_start=0x04000000,
     app_id_range_start=400,
     mcu=STM32H733_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "hexray", "BMS", "hexray_BMS_app_metadata.hex"),
 )
 
+# TODO: h7dev can't be flashed over CAN. 0x20000000 doesn't fit in a 29-bit extended ID.
+# Use a new ID here and in bootloader_h7.hpp, add processBootRequest to the app's FDCAN2
+# callback, and set ExtFiltersNbr = 1 in h7dev_boot.ioc.
 h7dev = Board(
     name="h7dev",
     boot_id_range_start=0x20000000,
     app_id_range_start=1200,
     mcu=STM32H733_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "dev", "h7dev", "h7dev_app_metadata.hex"),
 )
 
@@ -178,34 +192,11 @@ h5dev = Board(
     boot_id_range_start=0x1C000000,
     app_id_range_start=1200,
     mcu=STM32H562_MCU,
+    power_cycles_others=False,
     path=os.path.join("firmware", "dev", "h5dev", "h5dev_app_metadata.hex")
 )
 
-hexray_CRIT = Board(
-    name="CRIT",
-    boot_id_range_start=0x18000000,
-    app_id_range_start=900,
-    mcu=STM32H562_MCU,
-    path=os.path.join("firmware", "hexray", "CRIT", "hexray_CRIT_app_metadata.hex"),
-)
-
-hexray_BMS = Board(
-    name="BMS",
-    boot_id_range_start=0x04000000,
-    app_id_range_start=400,
-    mcu=STM32H733_MCU,
-    path=os.path.join("firmware", "hexray", "BMS", "hexray_BMS_app_metadata.hex"),
-)
-
-hexray_FSM = Board(
-    name="FSM",
-    boot_id_range_start=0x10000000,
-    app_id_range_start=600,
-    mcu=STM32H562_MCU,
-    path=os.path.join("firmware", "hexray", "FSM", "hexray_FSM_app_metadata.hex"),
-)
-
-hexray_boards = [hexray_RSM, hexray_BMS, hexray_CRIT, hexray_DAM, hexray_CRIT, hexray_FSM, hexray_VC]
+hexray_boards = [hexray_RSM, hexray_BMS, hexray_CRIT, hexray_DAM, hexray_FSM, hexray_VC]
 
 CONFIGS = {
     "h7dev": [h7dev],
