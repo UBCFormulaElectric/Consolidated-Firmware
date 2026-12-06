@@ -41,6 +41,11 @@ uint32_t getLogFd();
 uint32_t getBootHash();
 
 /**
+ * Returns the current boot count.
+ */
+uint32_t getBootCount();
+
+/**
  * Returns true if the log file is currently open.
  */
 bool isLogOpen();
