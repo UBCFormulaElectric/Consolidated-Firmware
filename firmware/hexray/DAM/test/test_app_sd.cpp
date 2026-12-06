@@ -91,6 +91,7 @@ TEST_F(AppSdTest, InitCreatesBootcountAndBootLogOnDisk)
 {
     EXPECT_TRUE(std::filesystem::exists(kBootcountPath));
     EXPECT_FALSE(findBootLogPath().empty());
+    EXPECT_EQ(app::sd::getBootCount(), 1u);
 }
 
 TEST_F(AppSdTest, InitIsIdempotent)

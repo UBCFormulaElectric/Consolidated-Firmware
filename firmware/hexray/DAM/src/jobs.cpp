@@ -51,16 +51,7 @@ void jobs_init()
             }
             if (app::can_data_capture::needsTelem(msg.std_id, now_ms))
             {
-                const auto epoch_ms = app::epochClock::getEpochMsFast();
-                if (epoch_ms)
-                {
-                    (void)telem_tx_queue.push(io::telemMessage::TelemCanMsg(msg, *epoch_ms));
-                }
-                else
-                {
-                    LOG_WARN(
-                        "telem TX timestamp unavailable, dropping CAN 0x%03lX", static_cast<unsigned long>(msg.std_id));
-                }
+                (void)telem_tx_queue.push(io::telemMessage::TelemCanMsg(msg));
             }
         });
 

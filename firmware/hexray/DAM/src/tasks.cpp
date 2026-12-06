@@ -10,9 +10,9 @@
 #include "app_canUtils.hpp"
 #include "app_canAlerts.hpp"
 #include "app_canDataCapture.hpp"
-#include "app_epochClock.hpp"
 #include "app_ntp.hpp"
 #include "app_telemRx.hpp"
+#include "app_sd.hpp"
 
 #include "io_canQueues.hpp"
 #include "io_canRx.hpp"
@@ -181,7 +181,10 @@ void tasks_runLogging(void *arg)
             continue;
         }
 
-        const auto &entry = result.value();
+        auto entry = result.value();
+
+        // mask down to 8 bits, we're going to bitwise mask down to 5 anyway
+        const auto boot_count = static_cast<uint8_t>(app::sd::getBootCount());
 
         if (std::holds_alternative<io::telemMessage::NTPMsg>(entry))
         {
@@ -191,6 +194,8 @@ void tasks_runLogging(void *arg)
                 continue;
             }
         }
+
+        std::visit([boot_count](auto &m) { m.finalize(boot_count); }, entry);
 
         const auto  bytes     = std::visit([](const auto &m) { return m.asBytes(); }, entry);
         const auto  tx_result = _900k_uart.transmit(bytes, telemTxTimeoutMs);
@@ -311,29 +316,11 @@ void tasks_runCanRx(void *arg)
             continue;
         const auto    &can_msg = msg.value();
         const uint32_t now_ms  = io::time::getCurrentMs();
-        // LOG_INFO("Received CAN msg with ID: 0x%03lX", static_cast<unsigned long>(can_msg.std_id));
-        // const auto e = app::epochClock::getEpochMsFast();
-        // if (e)
-        // {
-        //     (void)telem_tx_queue.push(io::telemMessage::TelemCanMsg(can_msg, *e));
-        //     (void)log_queue.push(can_msg);
-        // }
 
         io::can_rx::updateRxTableWithMessage(app::jsoncan::copyFromCanMsg(can_msg));
         if (app::can_data_capture::needsTelem(can_msg.std_id, now_ms))
         {
-            // Telem timestamps go straight into InfluxDB as Unix epoch ms,
-            // so they must come from the RTC, not the boot-monotonic clock.
-            const auto epoch_ms = app::epochClock::getEpochMsFast();
-            if (epoch_ms)
-            {
-                (void)telem_tx_queue.push(io::telemMessage::TelemCanMsg(can_msg, *epoch_ms));
-            }
-            else
-            {
-                LOG_WARN(
-                    "telem RX timestamp unavailable, dropping CAN 0x%03lX", static_cast<unsigned long>(can_msg.std_id));
-            }
+            (void)telem_tx_queue.push(io::telemMessage::TelemCanMsg(can_msg));
         }
         if (app::can_data_capture::needsLog(can_msg.std_id, now_ms))
         {
