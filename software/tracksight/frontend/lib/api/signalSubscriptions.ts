@@ -1,9 +1,11 @@
-import socket from "@/lib/realtime/socket";
 import { ENDPOINTS } from "@/lib/api/endpoints";
+import getSocket from "@/lib/realtime/socket";
 
 const SOCKET_CONNECT_TIMEOUT_MS = 10_000;
 
 async function waitForSocketId(): Promise<string> {
+    const socket = getSocket();
+
     if (socket.connected && socket.id) {
         return socket.id;
     }
