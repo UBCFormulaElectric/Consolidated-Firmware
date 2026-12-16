@@ -393,7 +393,7 @@ if __name__ == "__main__":
     ) as bus:
         router = can_router.CanRouter(c + boards.hexray_boards)
         watcher = drop_watcher.PowerCyclerDropWatcher()
-        with can.Notifier(bus, [router, watcher, can.BLFWriter("can_log.blf")]):
+        with can.Notifier(bus, [router, watcher]):
             if args.erase:
                 erase(bus=bus, configs=c, is_fd=args.fd, router=router)
             else:
