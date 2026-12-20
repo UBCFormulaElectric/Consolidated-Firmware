@@ -38,7 +38,7 @@ fn parse_node_alert_signals_emplace<'a>(
         });
         signals_counts_arr.push(CanSignal {
             name: format!("{}_{}_{}_Count", node_name, alert_type_name, alert.name),
-            start_bit: bit_pos,
+            start_bit: bit_pos * 8,
             bits: 8,
             scale: 1.0,
             offset: 0.0,

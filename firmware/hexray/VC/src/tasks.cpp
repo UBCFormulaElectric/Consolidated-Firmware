@@ -105,7 +105,7 @@ void tasks_run1Hz(void *arg)
     {
         jobs_run1Hz_tick();
         watchdog1hz.checkIn();
-        // runtimeMonitor.checkin();
+        runtimeMonitor.checkin();
         start_ticks += period_ms;
         io::time::delayUntil(start_ticks);
         osDelayUntil(start_ticks);
@@ -144,6 +144,8 @@ void tasks_run1kHz(void *arg)
 }
 void tasks_runImu(void *arg)
 {
+    jobs_initImu();
+
     constexpr uint32_t      period_ms                = 10U;
     constexpr uint32_t      watchdog_grace_period_ms = 2U;
     hw::watchdog::instance &watchdogImu              = monitor.spawn_instance(period_ms, watchdog_grace_period_ms);
