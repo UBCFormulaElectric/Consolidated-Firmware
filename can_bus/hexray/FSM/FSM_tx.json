@@ -109,7 +109,7 @@
   "Brake": {
     "msg_id": 612,
     "cycle_time": 10,
-    "description": "Front and rear brake pressures",
+    "description": "Front brake pressure",
     "signals": {
       "FrontBrakePressure": {
         "resolution": 1,
@@ -119,6 +119,12 @@
       },
       "BrakeActuated": {
         "bits": 1
+      },
+      "FrontBrakePedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
       }
     },
     "data_capture": {
