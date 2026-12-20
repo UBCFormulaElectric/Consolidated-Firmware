@@ -1,0 +1,32 @@
+{
+      "Contactors": {
+        "msg_id": 411,
+        "cycle_time": 10,
+        "description": "BMS IR state statuses",
+        "signals": {
+          "IrPositive": {
+            "enum": "ContactorState"
+          },
+          "IrNegative": {
+            "enum": "ContactorState"
+          },
+          "PrechargeRelay": {
+            "enum": "ContactorState"
+          }
+        },
+        "data_capture": {
+          "telem_cycle_time": 100,
+          "log_cycle_time": 100
+        }
+      },
+      "PrechargeFailure": {
+      "msg_id": 413,
+      "cycle_time": 100,
+      "description": "BMS precharge relay time-based failure status",
+      "signals": {
+        "PrechargeFailureReason": {
+          "enum": "PrechargeFailure"
+        }
+      }
+    }
+}
