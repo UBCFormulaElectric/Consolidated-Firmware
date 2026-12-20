@@ -13,42 +13,13 @@
 using io::adbms::CELLS_PER_SEGMENT;
 using io::adbms::NUM_SEGMENTS;
 using io::adbms::THERMISTORS_PER_SEGMENT;
+using app::pack::CellBroadcaster;
+using app::pack::ThermBroadcaster;
 
 namespace
 {
 constexpr float INVALID_VOLTAGE = -0.1f;
 constexpr float INVALID_TEMP    = -40.0f;
-
-// The backing CAN objects must contain a contiguous sequence of actual T
-// objects. sizeof alone cannot prove this; see note below.
-template <typename T, size_t SEGS_PER_MSG, size_t VALUES_PER_SEG> class ArrayBroadcaster
-{
-    static constexpr size_t    MSG_COUNT = (NUM_SEGMENTS + SEGS_PER_MSG - 1) / SEGS_PER_MSG;
-    std::array<T *, MSG_COUNT> messages_;
-
-  public:
-    template <typename... Messages>
-    explicit ArrayBroadcaster(Messages &...messages) : messages_{ { reinterpret_cast<T *>(&messages)... } }
-    {
-        static_assert(sizeof...(Messages) == MSG_COUNT);
-        static_assert(((sizeof(Messages) == SEGS_PER_MSG * VALUES_PER_SEG * sizeof(T)) && ...));
-    }
-
-    std::span<T, VALUES_PER_SEG> operator[](size_t segment) const
-    {
-        assert(segment < NUM_SEGMENTS);
-
-        const size_t msg   = segment / SEGS_PER_MSG;
-        const size_t first = (segment % SEGS_PER_MSG) * VALUES_PER_SEG;
-
-        return std::span<T, VALUES_PER_SEG>{ messages_[msg] + first, VALUES_PER_SEG };
-    }
-};
-
-template <typename T, size_t SEGS_PER_MSG> using CellBroadcaster = ArrayBroadcaster<T, SEGS_PER_MSG, CELLS_PER_SEGMENT>;
-
-template <typename T, size_t SEGS_PER_MSG>
-using ThermBroadcaster = ArrayBroadcaster<T, SEGS_PER_MSG, THERMISTORS_PER_SEGMENT>;
 
 // One value per battery segment, so access is values[seg], not values[seg][0].
 template <typename T> class SegmentValues

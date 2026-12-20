@@ -76,32 +76,32 @@ float getVoltage(void)
     }
 }
 
-// Charging => current >= 0, discharging => current < 0
+// Discharging => current >= 0, charging => current < 0
 float getCurrentHighResolution()
 {
     const float cs_in_1          = MAX(ts_isense_50a.getVoltage(), 0.0f) * TSI_TO_CSIN;
-    const float reported_current = -((cs_in_1 - OFFSET_V) / HIGH_RES_SENS_VA);
+    const float reported_current = -((cs_in_1 - OFFSET_V) / HIGH_RES_SENS_VA); // charging = + (calibration below is fit in this sign)
 
     // Error calibration for the high resolution current sensor (channel 1).
     const float slope  = (reported_current >= 0.0f) ? OUTPUT1_CHARGING_ERROR_SLOPE : OUTPUT1_DISCHARGING_ERROR_SLOPE;
     const float offset = (reported_current >= 0.0f) ? OUTPUT1_CHARGING_ERROR_OFFSET : OUTPUT1_DISCHARGING_ERROR_OFFSET;
     const float error  = reported_current * slope + offset;
 
-    return reported_current - error;
+    return -(reported_current - error); // flip so discharging = +
 }
 
-// Charging => current >= 0, discharging => current < 0
+// Discharging => current >= 0, charging => current < 0
 float getCurrentLowResolution()
 {
     const float cs_in_2          = MAX(ts_isense_400a.getVoltage(), 0.0f) * TSI_TO_CSIN;
-    const float reported_current = -((cs_in_2 - OFFSET_V) / LOW_RES_SENS_VA);
+    const float reported_current = -((cs_in_2 - OFFSET_V) / LOW_RES_SENS_VA); // charging = + (calibration below is fit in this sign)
 
     // Error calibration for the low resolution current sensor (channel 2).
     const float slope  = (reported_current >= 0.0f) ? OUTPUT2_CHARGING_ERROR_SLOPE : OUTPUT2_DISCHARGING_ERROR_SLOPE;
     const float offset = (reported_current >= 0.0f) ? OUTPUT2_CHARGING_ERROR_OFFSET : OUTPUT2_DISCHARGING_ERROR_OFFSET;
     const float error  = reported_current * slope + offset;
 
-    return reported_current - error;
+    return -(reported_current - error); // flip so discharging = +
 }
 
 bool getVoltageSnsDiagState()

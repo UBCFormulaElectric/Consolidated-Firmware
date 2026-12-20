@@ -1,19 +1,24 @@
 #pragma once
 #include <cassert>
+#include <bitset>
 #include <Eigen/Dense>
+#include <concepts>
 #include <dual.hpp>
 #include <gradient.hpp>
-namespace app::state_estimation
+
+#include "util_decimal_dual.hpp"
+#include "util_utils.hpp"
+
+namespace app::stateEstimation
 {
 namespace detail
 {
-    /* Linear algebra terms used below
+    /*
      * PSD : Positive Semi-Definite; covariance is valid with eigenvalues >= 0.
      * SPD : Symmetric Positive Definite; stricter than PSD and required by LLT solve.
      * LDLT : Matrix factorization A = L D L^T for symmetric matrices; useful for PSD checks.
      * LLT : Cholesky factorization A = L L^T for SPD matrices; used for fast/stable solves.
-     * Cholesky decomposition : Rewriting an SPD matrix into triangular factors to solve Ax=b efficiently without
-     * explicit inverse.
+     * Cholesky decomposition : Rewriting an SPD matrix into triangular factors to solve Ax=b efficiently without explicit inverse.
      */
 
     /**
@@ -24,7 +29,7 @@ namespace detail
      */
     template <typename Mat> auto symmetrize(const Mat &matrix) -> Mat
     {
-        return (matrix + matrix.transpose()) * static_cast<typename Mat::Scalar>(0.5);
+        return (matrix + matrix.transpose()) * static_cast<Mat::Scalar>(0.5);
     }
 
     /**
@@ -34,7 +39,7 @@ namespace detail
      * in constructors before the filter is used.
      */
     template <typename Mat>
-    auto is_symmetric(const Mat &matrix, typename Mat::Scalar tol = static_cast<typename Mat::Scalar>(1e-6)) -> bool
+    auto is_symmetric(const Mat &matrix, typename Mat::Scalar tol = static_cast<Mat::Scalar>(1e-6)) -> bool
     {
         return matrix.isApprox(matrix.transpose(), tol);
     }
@@ -47,8 +52,7 @@ namespace detail
      * a small negative tolerance to handle numerical round-off.
      */
     template <typename Mat>
-    auto is_positive_semidefinite(const Mat &matrix, typename Mat::Scalar tol = static_cast<typename Mat::Scalar>(1e-8))
-        -> bool
+    auto is_positive_semidefinite(const Mat &matrix, typename Mat::Scalar tol = static_cast<Mat::Scalar>(1e-8)) -> bool
     {
         const Mat        symmetric = symmetrize(matrix);
         Eigen::LDLT<Mat> ldlt(symmetric);
@@ -81,11 +85,12 @@ namespace detail
      * - R symmetric and PD (required by LLT solve in update step)
      */
     template <typename StateCov, typename MeasurementCov>
-    void assert_covariance_constraints(const StateCov &P0, const StateCov &Q, const MeasurementCov &R)
+    void assert_covariance_constraints(const StateCov &P, const StateCov &Q, const MeasurementCov &R)
     {
-        assert(is_symmetric(P0) && "Kalman filter constructor: P0 must be symmetric.");
+#ifndef NDEBUG
+        assert(is_symmetric(P) && "Kalman filter constructor: P0 must be symmetric.");
         assert(
-            is_positive_semidefinite(P0) &&
+            is_positive_semidefinite(P) &&
             "Kalman filter constructor: P0 must be positive semidefinite (all eigenvalues must be >= 0).");
         assert(is_symmetric(Q) && "Kalman filter constructor: Q must be symmetric.");
         assert(
@@ -95,64 +100,48 @@ namespace detail
         assert(
             is_positive_definite(R) && "Kalman filter constructor: R must be positive definite because update() uses "
                                        "LLT for solving innovation covariance.");
+#else
+        UNUSED(P);
+        UNUSED(Q);
+        UNUSED(R);
+#endif
     }
 } // namespace detail
 
-/**
- * @brief The kalman filter class will serve as a simplification of the extended kalman filter. The idea is that for
- * linear systems (or systems that can be easily linearized) we use the kalman filter rather than the EKF.
- */
 
-/* Notation
- * T : primitive data type (float or double)
- * N : number of states
- * M : number of measurement inputs
- * U : inputs (incase we want to do multiple input)
- */
-
-/** Matrix dimensions
- * Everything is driven from three system sepcifications, t
- * those being how many states our system estimates, number of measurements from MEASUREMENTS and how many inputs we
- * have F (NxN) : represents how our states evolve with respect to each other covariance matrixes are always square as
- * they relate variables to each other B (NxU) : represents how our state evolves with respect to the input Q (NxN) :
- * the noise in the model (how the noise in one state effect others) R (MxM) : the noise in the measurements (and how
- * the noises of a measurement affect another measurement) H (MxN) : maps state prediction to measurement inputs S (MxM)
- * : residuial covariacne of how uncertain measurement error is (freaky) K (NxM) : basically decides how much to trust
- * measurement vs prediction
- */
 template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t INPUTS> class kf
 {
   public:
-    using N_N = Eigen::Matrix<T, STATES, STATES>;
-    using N_1 = Eigen::Matrix<T, STATES, 1>;
-    using M_1 = Eigen::Matrix<T, MEASUREMENTS, 1>;
-    using U_1 = Eigen::Matrix<T, INPUTS, 1>;
-    using M_M = Eigen::Matrix<T, MEASUREMENTS, MEASUREMENTS>;
-    using M_N = Eigen::Matrix<T, MEASUREMENTS, STATES>;
-    using N_M = Eigen::Matrix<T, STATES, MEASUREMENTS>;
-    using N_U = Eigen::Matrix<T, STATES, INPUTS>;
-
     /**
      * @brief Constructor for KF
      *
-     * @param F Square matrix (NxN) representing state evolution with respect to previous state
-     * @param B NxU matrix representing the evolution of the state with respect to the previous inputs
-     * @param H MxN matrix measurement matrix transforming state to measurements
-     * @param Q Process noise covariance (NxN) - how much we trust the model
-     * @param R Measurement noise covariance (MxM) - how much we trust measurements
-     * @param x0 Initial state estimate (Nx1)
-     * @param P0 Initial state covariance estimate (NxN)
+     * @param F Square matrix (STATES x STATES) representing state evolution with respect to previous state
+     * @param B STATES x INPUTS matrix representing the evolution of the state with respect to the previous inputs
+     * @param H MEASUREMENTS x STATES matrix measurement matrix transforming state to measurements
+     * @param Q Process noise covariance (STATES x STATES) - how much we trust the model
+     * @param R Measurement noise covariance (MEASUREMENTS x MEASUREMENTS) - how much we trust measurements
+     * @param x0 Initial state estimate (STATES x 1)
+     * @param P0 Initial state covariance estimate (STATES x STATES)
      */
-    explicit kf(const N_N &F, const N_U &B, const N_N &Q, const M_N &H, const M_M &R, const N_1 &x0, const N_N &P0)
+    explicit kf(
+        const Eigen::Matrix<T, STATES, STATES>             &F,
+        const Eigen::Matrix<T, STATES, INPUTS>             &B,
+        const Eigen::Matrix<T, STATES, STATES>             &Q,
+        const Eigen::Matrix<T, MEASUREMENTS, STATES>       &H,
+        const Eigen::Matrix<T, MEASUREMENTS, MEASUREMENTS> &R,
+        const Eigen::Matrix<T, STATES, 1>                  &x0,
+        const Eigen::Matrix<T, STATES, STATES>             &P0)
       : F_(F), Q_(Q), B_(B), H_(H), R_(R), x_(x0), P_(P0)
     {
         detail::assert_covariance_constraints(P0, Q, R);
     }
 
-    const N_1 &state() const { return x_; }
-    const N_N &covariance() const { return P_; }
+    const Eigen::Matrix<T, STATES, 1>      &getState() const { return x_; }
+    const Eigen::Matrix<T, STATES, STATES> &getCovariance() const { return P_; }
 
-    const N_1 estimated_states(const U_1 &inputs, const M_1 &measurements)
+    Eigen::Matrix<T, STATES, 1> estimateState(
+        const Eigen::Matrix<T, INPUTS, 1>       &inputs,
+        const Eigen::Matrix<T, MEASUREMENTS, 1> &measurements)
     {
         predict(inputs);
         update(measurements);
@@ -160,225 +149,246 @@ template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t 
     }
 
   private:
-    N_N F_, Q_;
-    N_U B_;
-    M_N H_;
-    M_M R_;
+    Eigen::Matrix<T, STATES, STATES>             F_; // State transition
+    Eigen::Matrix<T, STATES, STATES>             Q_; // Process noise covariance
+    Eigen::Matrix<T, STATES, INPUTS>             B_; // Input matrix
+    Eigen::Matrix<T, MEASUREMENTS, STATES>       H_; // Measurement matrix
+    Eigen::Matrix<T, MEASUREMENTS, MEASUREMENTS> R_; // Measurement noise covariance
 
-    N_1 x_;
-    N_N P_;
+    Eigen::Matrix<T, STATES, 1>      x_; // State estimate
+    Eigen::Matrix<T, STATES, STATES> P_; // State covariance
 
-    void predict(const U_1 &u)
+    /**
+     * @brief Predict step
+     *
+     *   x(k|k-1) = F x(k-1|k-1) + B u
+     *   P(k|k-1) = F P(k-1|k-1) F^T + Q
+     */
+    void predict(const Eigen::Matrix<T, INPUTS, 1> &u)
     {
         x_ = F_ * x_ + (B_ * u);
         P_ = F_ * P_ * F_.transpose() + Q_;
     }
 
-    void update(const M_1 &z)
+    /**
+     * @brief Update step
+     *
+     *   y        = z - H x(k|k-1)                                          innovation
+     *   S        = H P(k|k-1) H^T + R                                      innovation covariance
+     *   K        = P(k|k-1) H^T S^-1 = (S^-1 H P(k|k-1))^T                 Kalman gain
+     *   x(k|k)   = x(k|k-1) + K y
+     *   P(k|k)   = (I - K H) P(k|k-1) (I - K H)^T + K R K^T                Joseph form
+     */
+    void update(const Eigen::Matrix<T, MEASUREMENTS, 1> &z)
     {
-        const M_M S =
-            H_ * P_ * H_.transpose() +
-            R_; // find the evolution covariance using linearized measurement evolution functions and measurement noise
-        const N_M K = P_ * H_.transpose() *
-                      S.llt().solve(M_M::Identity()); // cholesky decomp to avoid inversing computation overhead
-
-        x_ = x_ + K * (z - (H_ * x_));
-        P_ = (N_N::Identity() - K * H_) * P_;
+        const Eigen::Matrix<T, MEASUREMENTS, 1> y = z - H_ * x_; 
+        const Eigen::Matrix<T, MEASUREMENTS, MEASUREMENTS> S = H_ * P_ * H_.transpose() + R_; 
+        const Eigen::Matrix<T, STATES, MEASUREMENTS> K = S.llt().solve(H_ * P_).transpose(); 
+        x_ = x_ + K * y;
+        const Eigen::Matrix<T, STATES, STATES> I_KH = Eigen::Matrix<T, STATES, STATES>::Identity() - K * H_;
+        P_ = I_KH * P_ * I_KH.transpose() + K * R_ * K.transpose(); 
     }
 };
 
-/**
- * @brief Extended Kalman Filter (EKF) with automatic Jacobian computation via autodifferentiation
- *
- * Uses Eigen for fixed-size matrices and autodiff for computing F and H Jacobians.
- * No dynamic memory allocation - all matrix sizes are known at compile time.
- *
- * Template parameters:
- * - T: scalar type (float or double, must support autodiff dual numbers)
- * - STATES: number of states
- * - MEASUREMENTS: number of measurements
- *
- * State transition function f: R^STATES -> R^STATES (nonlinear)
- * Measurement function h: R^STATES -> R^MEASUREMENTS (nonlinear)
- *
- * User provides function pointers for each row of f and h:
- * - f[i]: computes x_dot[i] = f[i](x) where x is the full state vector
- * - h[i]: computes z_predicted[i] = h[i](x) where x is the full state vector
- */
-template <typename T, std::size_t STATES, std::size_t MEASUREMENTS, std::size_t INPUTS> class ekf
+template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEASUREMENTS> class ekf
 {
   public:
-    using N_N = Eigen::Matrix<T, STATES, STATES>;
-    using N_1 = Eigen::Matrix<T, STATES, 1>;
-    using M_1 = Eigen::Matrix<T, MEASUREMENTS, 1>;
-    using U_1 = Eigen::Matrix<T, INPUTS, 1>;
-    using M_M = Eigen::Matrix<T, MEASUREMENTS, MEASUREMENTS>;
-    using M_N = Eigen::Matrix<T, MEASUREMENTS, STATES>;
-    using N_M = Eigen::Matrix<T, STATES, MEASUREMENTS>;
-    using N_U = Eigen::Matrix<T, STATES, INPUTS>;
+    using dual_t = DecimalDual<T>; // value and derivative
 
-    /*
-    For EKF
-    the autodiff library expects a vector of states and control inputs that the function uses
-    this complicates the creation of our B and F jacobian as they need to be split from the computed jacobian
-    from autodiff cpp. For this we assume that the vector of the user provided function is of the size N + U...
-    Knowing this we can split the output jacobian based on the index
-    */
-    using state_mtx           = Eigen::Matrix<autodiff::dual, STATES, 1>;
-    using state_inp_mtx       = Eigen::Matrix<autodiff::dual, STATES + INPUTS, 1>;
-    using measurement_arr     = Eigen::Matrix<autodiff::dual, MEASUREMENTS, 1>;
-    using StateFunction       = autodiff::dual (*)(const state_inp_mtx &);
-    using MeasurementFunction = autodiff::dual (*)(const state_mtx &);
+    using StateFunction = dual_t (*)(
+        const Eigen::Matrix<dual_t, STATES, 1> &x,
+        const Eigen::Matrix<T, INPUTS, 1>              &u); // Used for determining the next state given (x, u)
+    using MeasurementFunction = dual_t (*)(
+        const Eigen::Matrix<dual_t, STATES, 1> &x,
+        const Eigen::Matrix<T, INPUTS, 1>              &u); // Used for determining the measurement given (x, u)
+
+    template <std::size_t M> struct UpdateStep
+    {
+        static constexpr std::size_t       dim = M;
+        std::array<MeasurementFunction, M> h;
+        Eigen::Matrix<T, M, M>             R;
+        T                                  innovation_gate_threshold = 0;
+    };
+
+    template <std::size_t M> struct Measurement
+    {
+        Eigen::Matrix<T, M, 1> z     = Eigen::Matrix<T, M, 1>::Zero();
+        std::bitset<M>         valid = std::bitset<M>{}.set();
+
+        Measurement() = default;
+
+        template <std::convertible_to<T>...Vals> 
+            requires(sizeof...(Vals) == M)
+        Measurement(const Vals... vals) {
+            Eigen::Index i =0;
+            ((z(i++) = static_cast<T>(vals)),...);
+        }
+
+        static Measurement none() {
+            Measurement m;
+            m.valid.reset();
+            return m;
+        }
+    };
+
+    using UpdateSteps  = std::tuple<UpdateStep<MEASUREMENTS>...>;
+    using Measurements = std::tuple<Measurement<MEASUREMENTS>...>;
 
     /**
      * @brief Constructor for EKF
      *
-     * @param f Array of STATES functions -- for every state we have one function
-     * @param h Array of MEASUREMENTS functions -- for every measurement we have one function
-     * @param Q Process noise covariance (NxN) - how much we trust the model
-     * @param R Measurement noise covariance (MxM) - how much we trust measurements
+     * @param f Array of STATES functions. For every state we have one function
+     * @param Q Process noise covariance (NxN)
+     * @param update_steps All update steps the EKF must run. Consists of:
+     *      @param h Measurement model
+     *      @param R Measurement noise covariance
+     *      @param innovation_gate_thres chi-square gate per row, 0 disables
      * @param x0 Initial state estimate (Nx1)
      * @param P0 Initial state covariance estimate (NxN)
      */
-    ekf(const std::array<StateFunction, STATES>             &f,
-        const std::array<MeasurementFunction, MEASUREMENTS> &h,
-        const N_N                                           &Q,
-        const M_M                                           &R,
-        const N_1                                           &x0,
-        const N_N                                           &P0)
-      : f_(f), h_(h), Q_(Q), P_(P0), F_(N_N::Identity()), R_(R), H_(M_N::Zero()), x_(x0), y_(M_1::Zero())
+    explicit ekf(
+        const std::array<StateFunction, STATES> &f,
+        const Eigen::Matrix<T, STATES, STATES>  &Q,
+        const UpdateSteps                       &update_steps,
+        const Eigen::Matrix<T, STATES, 1>       &x0,
+        const Eigen::Matrix<T, STATES, STATES>  &P0)
+      : f_(f), Q_(Q), P_(P0), F_(Eigen::Matrix<T, STATES, STATES>::Identity()), x_(x0), update_steps_(update_steps)
     {
-        detail::assert_covariance_constraints(P0, Q, R);
+        std::apply([&](const auto &...step) { (detail::assert_covariance_constraints(P_, Q, step.R),...); }, update_steps_);
     }
 
-    const N_1 &state() const { return x_; }
-    const N_N &covariance() const { return P_; }
+    const Eigen::Matrix<T, STATES, 1> &getState() { return x_; }
 
-    // estimate functions
-    const N_1 estimated_states(U_1 &inputs, M_1 &measurements)
+    const Eigen::Matrix<T, STATES, STATES> &getCovariance() { return P_; }
+
+    const Eigen::Matrix<T, STATES, 1> &estimateState(const Eigen::Matrix<T, INPUTS, 1> &u, const Measurements &z)
     {
-        predict(inputs);
-        update(measurements);
+        predict(u);
+        update(z, u);
         return x_;
     }
 
   private:
-    std::array<StateFunction, STATES>             f_;
-    std::array<MeasurementFunction, MEASUREMENTS> h_;
-    N_N                                           Q_, P_, F_;
-    M_M                                           R_;
-    M_N                                           H_;
-    N_1                                           x_;
-    M_1                                           y_;
+    std::array<StateFunction, STATES> f_;
+    Eigen::Matrix<T, STATES, STATES>  Q_; // Process noise
+    Eigen::Matrix<T, STATES, STATES>  P_; // Covariance
+    Eigen::Matrix<T, STATES, STATES>  F_; // Jacobian of f
+    Eigen::Matrix<T, STATES, 1>       x_; // State vector
+    UpdateSteps                       update_steps_;
 
     /**
-     * @brief Compute Jacobian H = dh/dx using automatic differentiation
+     * @brief Predict step
      *
-     * For each measurement function h_i, computes the i-th row of the Jacobian matrix.
-     * H(i,j) = dh_i/dx_j using autodiff's built-in jacobian function.
+     *   x(k|k-1) = f(x(k-1|k-1), u)
+     *   F        = df/dx  at (x(k-1|k-1), u)
+     *   P(k|k-1) = F P(k-1|k-1) F^T + Q
      */
-
-    void compute_F_eval_states(const U_1 &u)
+    void predict(const Eigen::Matrix<T, INPUTS, 1> &u)
     {
-        state_inp_mtx base;
-        for (std::size_t j = 0; j < STATES; ++j)
-            base(static_cast<Eigen::Index>(j)) = autodiff::dual(x_(static_cast<Eigen::Index>(j)));
+        Eigen::Matrix<dual_t, STATES, 1> x =
+            x_.template cast<dual_t>(); // Contains input vector with autodiff dual type
 
-        for (std::size_t k = 0; k < INPUTS; ++k)
-            base(static_cast<Eigen::Index>(STATES + k)) = autodiff::dual(u(static_cast<Eigen::Index>(k)));
-
-        /*
-        lambda function developed to wrap a single function call around the array of functions in f_. This creates a
-        vector valued function of the state functions where the output is a an array of vectors evaluated at the scalar
-        input. In our case it is an array of scalar inputs .. p
-        */
-        auto f_vec = [&](const state_inp_mtx &p)
+        // Creates f_vec(x, u) = [ f_[0](x, u), f_[1](x, u), ...]
+        auto f_vec = [this](const Eigen::Matrix<dual_t, STATES, 1> &xd, const Eigen::Matrix<T, INPUTS, 1> &ud)
         {
-            state_mtx out;
+            Eigen::Matrix<dual_t, STATES, 1> out;
             for (std::size_t i = 0; i < STATES; ++i)
-                out(static_cast<Eigen::Index>(i)) = f_[i](p); // places each
+                out(static_cast<Eigen::Index>(i)) = f_[i](xd, ud);
             return out;
         };
 
-        state_inp_mtx                             p = base;
-        state_mtx                                 x_eval_dual;
-        Eigen::Matrix<T, STATES, STATES + INPUTS> jac;
-        autodiff::jacobian(f_vec, autodiff::wrt(p), autodiff::at(p), x_eval_dual, jac);
+        Eigen::Matrix<dual_t, STATES, 1> x_pred;
+        autodiff::jacobian(
+            f_vec, autodiff::wrt(x), autodiff::at(x, u), x_pred, F_); // Computes x_pred = f(x,u) and sets F_ = df/dx
 
-        // throwing away partials with respect to inputs as we do not need them
-        F_ = jac.template leftCols<STATES>();
-        for (std::size_t i = 0; i < STATES; ++i)
-            x_(static_cast<Eigen::Index>(i)) = static_cast<T>(autodiff::val(x_eval_dual(static_cast<Eigen::Index>(i))));
+        x_ = x_pred.unaryExpr(
+            [](const dual_t &v)
+            { return static_cast<T>(autodiff::val(v)); }); // Set new state values from f(x,u), derivatives dropped
+
+        P_ = F_ * P_ * F_.transpose() + Q_; // Computes new covariance
     }
 
-    void compute_H_eval_y(const M_1 &z)
+    /**
+     * @brief Update step: runs every update step in order (update_<0>, update_<1>, ...), each starting from the
+     * x and P the previous one corrected
+     */
+    void update(const Measurements &z, const Eigen::Matrix<T, INPUTS, 1> &u)
     {
-        state_mtx base;
-        for (std::size_t j = 0; j < STATES; ++j)
-            base(static_cast<Eigen::Index>(j)) = autodiff::dual(x_(static_cast<Eigen::Index>(j)));
+        [&]<std::size_t... I>(std::index_sequence<I...>)
+        { (update_<I>(z, u), ...); }(std::make_index_sequence<sizeof...(MEASUREMENTS)>());
+    }
 
-        /*
-        lambda function developed to wrap a single function call around the array of functions in h_. This creates a
-        vector valued function of the state functions where the output is a an array of vectors evaluated at the scalar
-        input. In our case it is an array of scalar inputs .. p
-        */
-        auto h_vec = [&](const state_mtx &p)
+    /**
+     * @brief Update step
+     *
+     *   z_pred   = h(x(k|k-1), u)                                          predicted measurement
+     *   H        = dh/dx  at (x(k|k-1), u)
+     *   y        = z - z_pred                                              innovation
+     *   S        = H P(k|k-1) H^T + R                                      innovation covariance
+     *   K        = P(k|k-1) H^T S^-1                                       Kalman gain
+     *   x(k|k)   = x(k|k-1) + K y
+     *   P(k|k)   = (I - K H) P(k|k-1) (I - K H)^T + K R K^T                Joseph form
+     */
+    template <std::size_t I> void update_(const Measurements &z, const Eigen::Matrix<T, INPUTS, 1> &u)
+    {
+        const auto           &step        = std::get<I>(update_steps_); // model for this step (h, R, gate)
+        const auto           &measurement = std::get<I>(z);             // reading for this step (z, valid)
+        constexpr std::size_t M           = std::tuple_element_t<I, UpdateSteps>::dim;
+
+        if (measurement.valid.none()) return; // no readings this tick
+
+        Eigen::Matrix<dual_t, STATES, 1> x = x_.template cast<dual_t>(); // Contains state vector with autodiff dual type
+
+        // Creates h_vec(x, u) = [ h[0](x, u), h[1](x, u), ...]
+        auto h_vec = [&step](const Eigen::Matrix<dual_t, STATES, 1> &xd, const Eigen::Matrix<T, INPUTS, 1> &ud)
         {
-            measurement_arr out;
-            for (std::size_t i = 0; i < MEASUREMENTS; ++i)
-                out(static_cast<Eigen::Index>(i)) = h_[i](p);
+            Eigen::Matrix<dual_t, M, 1> out;
+            for (std::size_t i = 0; i < M; ++i)
+                out(static_cast<Eigen::Index>(i)) = step.h[i](xd, ud);
             return out;
         };
 
-        state_mtx       p = base;
-        measurement_arr z_eval_dual;
-        autodiff::jacobian(h_vec, autodiff::wrt(p), autodiff::at(p), z_eval_dual, H_);
+        Eigen::Matrix<dual_t, M, 1> z_pred;
+        Eigen::Matrix<T, M, STATES> H;
+        autodiff::jacobian(h_vec, autodiff::wrt(x), autodiff::at(x, u), z_pred, H);  // Computes z_pred = h(x,u) and sets H_ = dh/dx
 
-        for (std::size_t i = 0; i < MEASUREMENTS; ++i)
-            y_(static_cast<Eigen::Index>(i)) = z(static_cast<Eigen::Index>(i)) -
-                                               static_cast<T>(autodiff::val(z_eval_dual(static_cast<Eigen::Index>(i))));
-    }
+        Eigen::Matrix<T, M, 1> y = measurement.z - z_pred.unaryExpr([](const dual_t &v) { return static_cast<T>(autodiff::val(v)); });
 
-    /**
-     * @brief Predict step: compute Jacobian F, then update state and covariance
-     *
-     * This is called when there is no measurement, only state evolution.
-     * Computes F = df/dx at current state, then:
-     *   x = f(x)
-     *   P = F*P*F^T + Q
-     */
-    void predict(U_1 &u)
-    {
-        compute_F_eval_states(u); // already evaluates the state vector at the prev instance... that is part of autodiff
-        P_ = F_ * P_ * F_.transpose() + Q_;
-    }
+        // If a row is inavlid, we zero their H row and innovation so they have no effect
+        for (std::size_t r = 0; r < M; ++r)
+        {
+            if (!measurement.valid[r]) {
+                H.row(static_cast<Eigen::Index>(r)).setZero();
+                y(static_cast<Eigen::Index>(r)) = T(0);
+            }
 
-    /**
-     * @brief Update step: compute Jacobian H, then fuse measurement
-     *
-     * Called when a measurement is available.
-     * Computes H = dh/dx at current state, then:
-     *   y = z - h(x)  (measurement innovation)
-     *   S = H*P*H^T + R  (innovation covariance)
-     *   K = P*H^T*S^{-1}  (Kalman gain)
-     *   x = x + K*y  (state update)
-     *   P = (I - K*H)*P  (covariance update)
-     *
-     * @param z Sensor Measurement vector (Mx1)
-     */
-    void update(const M_1 &z)
-    {
-        // the jacobian function works by providing you the jacobian (partial derrivatives of a function with respect to
-        // each variable) and at the same time evaluating
-        compute_H_eval_y(z);
-        const M_M S =
-            H_ * P_ * H_.transpose() +
-            R_; // find the evolution covariance using linearized measurement evolution functions and measurement noise
-        const N_M K = P_ * H_.transpose() *
-                      S.llt().solve(M_M::Identity()); // cholesky decomp to avoid inversing computation overhead
+        }
 
-        x_ = x_ + K * y_;
-        P_ = (N_N::Identity() - K * H_) * P_;
+        Eigen::Matrix<T, M, M> S = H * P_ * H.transpose() + step.R;
+
+        // Chi-square gate. We drop rows whose innovation is too big (outliers)
+        if (step.innovation_gate_threshold > T(0))
+        {
+            bool gated = false;
+            for (std::size_t r = 0; r < M; ++r)
+            {
+                const auto i = static_cast<Eigen::Index>(r);
+                if (!measurement.valid[r] || y(i) * y(i) / S(i, i) < step.innovation_gate_threshold)
+                    continue;
+                H.row(i).setZero();
+                y(i)  = T(0);
+                gated = true;
+            }
+            if (gated) S.noalias() = H * P_ * H.transpose() + step.R;
+        }
+
+        // Cholesky solve 
+        const Eigen::Matrix<T, STATES, M> K = P_ * H.transpose() * S.llt().solve(Eigen::Matrix<T, M, M>::Identity());
+
+        x_ = x_ + K * y;
+
+        const Eigen::Matrix<T, STATES, STATES> I_KH = Eigen::Matrix<T, STATES, STATES>::Identity() - K * H;
+        P_ = I_KH * P_ * I_KH.transpose() + K * step.R * K.transpose();
     }
 };
-} // namespace app::state_estimation
+} // namespace app::stateEstimation

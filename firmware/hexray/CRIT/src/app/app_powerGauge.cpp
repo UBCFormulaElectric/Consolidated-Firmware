@@ -27,7 +27,7 @@ void app::power_gauge::update()
     // } };
     std::array<io::power_gauge::led_frame, io::power_gauge::LEDS> data{};
 
-    const float current = -app::can_rx::BMS_TractiveSystemCurrent_get();
+    const float current = app::can_rx::BMS_TractiveSystemCurrent_get(); // discharging is positive
 
     static constexpr uint32_t r = 0xF54927FF;
     static constexpr uint32_t y = 0xF5B027FF;
