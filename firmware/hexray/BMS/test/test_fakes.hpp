@@ -6,7 +6,6 @@
 #include "app_canUtils.hpp"
 #include "app_canTx.hpp"
 #include "io_faultLatch.hpp"
-#include "io_adbms.hpp"
 
 namespace fakes
 {
@@ -37,17 +36,6 @@ namespace imd
     void setDutyCycle(float duty_cycle);
     void setPwmCounter(uint8_t counter);
 } // namespace imd
-namespace adbms
-{
-    void setPackVoltageEvenly(float voltage);
-    void setSegmentVoltageError(ErrorCode error);
-    void setCellVoltage(int seg, int cell, float voltage);
-    // Config register read-back echoes what was written -> config sync sees a healthy chip.
-    void setHealthyConfigs();
-    // Config register read-back differs from what was written -> config sync reports a mismatch.
-    void setMismatchedConfigs();
-
-} // namespace adbms
 namespace charger
 {
     void setConnectionStatus(app::can_utils::ChargerConnectedType status);
