@@ -80,6 +80,10 @@ if ("${TARGET}" STREQUAL "binary")
             "${ARM_CORE}"
     )
 
+    if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+        set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/app/pack/app_pack_soc.cpp" PROPERTIES COMPILE_OPTIONS "-Og;-DEIGEN_NO_DEBUG")
+    endif ()
+    
     set(STM32_HAL_SRCS
             "stm32h7xx_hal.c"
             "stm32h7xx_hal_rcc.c"
