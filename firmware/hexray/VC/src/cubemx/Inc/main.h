@@ -42,20 +42,21 @@ extern "C"
 
     /* Exported constants --------------------------------------------------------*/
     /* USER CODE BEGIN EC */
-    extern ADC_HandleTypeDef   hadc1;
-    extern ADC_HandleTypeDef   hadc2;
-    extern FDCAN_HandleTypeDef hfdcan1;
-    extern FDCAN_HandleTypeDef hfdcan3;
-    extern I2C_HandleTypeDef   hi2c4;
-    extern I2C_HandleTypeDef   hi2c5;
-    extern SPI_HandleTypeDef   hspi1;
-    extern SPI_HandleTypeDef   hspi2;
-    extern TIM_HandleTypeDef   htim3;
-    extern TIM_HandleTypeDef   htim7;
-    extern UART_HandleTypeDef  huart8;
-    extern PCD_HandleTypeDef   hpcd_USB_OTG_HS;
-    extern IWDG_HandleTypeDef  hiwdg1;
-    extern FMAC_HandleTypeDef  hfmac;
+    extern ADC_HandleTypeDef    hadc1;
+    extern ADC_HandleTypeDef    hadc2;
+    extern FDCAN_HandleTypeDef  hfdcan1;
+    extern FDCAN_HandleTypeDef  hfdcan3;
+    extern I2C_HandleTypeDef    hi2c4;
+    extern I2C_HandleTypeDef    hi2c5;
+    extern SPI_HandleTypeDef    hspi1;
+    extern SPI_HandleTypeDef    hspi2;
+    extern TIM_HandleTypeDef    htim3;
+    extern TIM_HandleTypeDef    htim7;
+    extern UART_HandleTypeDef   huart8;
+    extern PCD_HandleTypeDef    hpcd_USB_OTG_HS;
+    extern IWDG_HandleTypeDef   hiwdg1;
+    extern FMAC_HandleTypeDef   hfmac;
+    extern CORDIC_HandleTypeDef hcordic;
 
     /* USER CODE END EC */
 
@@ -73,12 +74,12 @@ extern "C"
 
 /* Private defines -----------------------------------------------------------*/
 #define IWDG_RESET_FREQUENCY 5
+#define SBG_ELLIPSE_GPS_BAUD_RATE 460800
+#define TIM3_PRESCALER 260
+#define ADC_FREQUENCY 1000
 #define IWDG_PRESCALER 4
 #define LSI_FREQUENCY 32000
-#define SBG_ELLIPSE_GPS_BAUD_RATE 460800
-#define TIMx_FREQUENCY 250000000
-#define TIM3_PRESCALER 250
-#define ADC_FREQUENCY 1000
+#define TIMx_FREQUENCY 260000000
 #define IMU_CS1_Pin GPIO_PIN_2
 #define IMU_CS1_GPIO_Port GPIOE
 #define IMU_CS2_Pin GPIO_PIN_3

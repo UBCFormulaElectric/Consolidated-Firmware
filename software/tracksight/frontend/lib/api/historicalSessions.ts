@@ -1,5 +1,6 @@
 import { HistoricalSignalSource } from "@/lib/api/historicalSignals";
-import { API_BASE_URL, IS_MOCK } from "@/lib/constants";
+import { IS_MOCK } from "@/lib/constants";
+import { ENDPOINTS } from "@/lib/api/endpoints";
 
 export type HistoricalSession = {
     id: string;
@@ -71,10 +72,10 @@ function toHistoricalSession(startUtcMs: number, endUtcMs: number, timeZone: str
     };
 }
 
-// Backend returns paired session boundaries as [startMs, endMs | null] tuples,
+// Backend returns session boundaries as [bootHash, startMs, endMs | null] tuples,
 // with millisecond values encoded as strings. A null end marks the most recent
 // session that is still ongoing (no later boot event observed yet).
-type SessionBoundaryPair = [string, string | null];
+type SessionBoundaryPair = [string, string, string | null];
 
 function parseSessionPayload(payloadText: string): SessionBoundaryPair[] {
     const parsed = JSON.parse(payloadText) as unknown;
@@ -86,7 +87,7 @@ function parseSessionPayload(payloadText: string): SessionBoundaryPair[] {
 }
 
 function pairsToSessions(pairs: SessionBoundaryPair[], timeZone: string): HistoricalSession[] {
-    return pairs.map(([startStr, endStr]) => {
+    return pairs.map(([, startStr, endStr]) => {
         const startUtcMs = Number(startStr);
         // An ongoing session (null end) runs up to "now" so it stays selectable.
         const endUtcMs = endStr !== null ? Number(endStr) : Date.now();
@@ -96,23 +97,26 @@ function pairsToSessions(pairs: SessionBoundaryPair[], timeZone: string): Histor
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Synthesizes a backend-shaped payload (string ms, null-terminated last
-// session) for NEXT_PUBLIC_USE_MOCK_DATA=true, so the historical session
-// dropdown is usable without a running backend/InfluxDB. Runs through the
-// same parse/map path as real data. Four "boot events" across the UTC day,
-// the last one left open-ended to mirror an ongoing session.
+// Fixed short, multi-hour, and overnight sessions; every third day is empty.
+// Keep the backend's string-millisecond pairs and the real parse/map path.
 function buildMockSessionPairs(startUtcMs: number, endUtcMs: number): SessionBoundaryPair[] {
-    const bootMs: number[] = [];
+    const pairs: SessionBoundaryPair[] = [];
     const firstDayStart = Math.floor(startUtcMs / DAY_MS) * DAY_MS;
 
     for (let dayStart = firstDayStart; dayStart < endUtcMs; dayStart += DAY_MS) {
         if ((dayStart / DAY_MS) % 3 === 0) continue;
 
-        bootMs.push(dayStart + 9 * 60 * 60 * 1000); // 09:00 UTC
-        bootMs.push(dayStart + 15 * 60 * 60 * 1000); // 15:00 UTC
+        for (const [hour, durationMinutes] of [
+            [9, 10],
+            [15, 180],
+            [23, 120],
+        ]) {
+            const start = dayStart + hour * 60 * 60 * 1000;
+            if (start >= startUtcMs && start < endUtcMs) pairs.push([`mock-${start}`, String(start), String(start + durationMinutes * 60000)]);
+        }
     }
 
-    return bootMs.filter((ms) => ms >= startUtcMs && ms < endUtcMs).map((ms, i, all) => [String(ms), i < all.length - 1 ? String(ms + 3 * 60 * 60 * 1000) : null] as SessionBoundaryPair);
+    return pairs;
 }
 
 export async function fetchHistoricalSessionsForRange(startUtcMs: number, endUtcMs: number, source: HistoricalSignalSource, timeZone: string): Promise<HistoricalSession[]> {
@@ -122,7 +126,7 @@ export async function fetchHistoricalSessionsForRange(startUtcMs: number, endUtc
 
     const start = toIsoUtcSeconds(startUtcMs);
     const end = toIsoUtcSeconds(endUtcMs);
-    const url = `${API_BASE_URL}/api/v1/signal/sessions/${start}/${end}?source=${encodeURIComponent(JSON.stringify(source))}`;
+    const url = `${ENDPOINTS.signalSessions(start, end)}?source=${encodeURIComponent(JSON.stringify(source))}`;
 
     const response = await fetch(url, {
         cache: "no-store",

@@ -1,5 +1,7 @@
-import { API_BASE_URL } from "@/lib/constants";
+import { IS_MOCK } from "@/lib/constants";
+import { buildMockHistoricalPayload, waitForMockHistoricalSignal } from "@/lib/mock/historical";
 import { SignalType } from "../types/Signal";
+import { ENDPOINTS } from "@/lib/api/endpoints";
 
 type HistoricalSignalRow = {
     timestamp: string;
@@ -38,24 +40,27 @@ function parseHistoricalPayload(payloadText: string): SignalTilesResponse {
     return parsed as SignalTilesResponse;
 }
 
-export async function fetchHistoricalSignal(params: { signalName: string; signalType: SignalType; startUtcMs: number; endUtcMs: number; source: HistoricalSignalSource }): Promise<HistoricalSignalResult> {
-    const { signalName, signalType, startUtcMs, endUtcMs, source } = params;
+export async function fetchHistoricalSignal(params: { signalName: string; startUtcMs: number; endUtcMs: number; source: HistoricalSignalSource }): Promise<HistoricalSignalResult> {
+    const { signalName, startUtcMs, endUtcMs, source } = params;
 
     const start = toIsoUtcSeconds(startUtcMs);
     const end = toIsoUtcSeconds(endUtcMs);
-    const agg = signalType === SignalType.NUMERICAL ? "mean" : "first";
-    const url = `${API_BASE_URL}/api/v1/signal/tiles/${encodeURIComponent(signalName)}/${start}/${end}?agg=${agg}&source=${encodeURIComponent(JSON.stringify(source))}`;
+    const url = `${ENDPOINTS.signalTiles(encodeURIComponent(signalName), start, end)}?source=${encodeURIComponent(JSON.stringify(source))}`;
 
-    const response = await fetch(url, {
-        cache: "no-store",
-    });
+    let payloadText: string;
+    if (IS_MOCK) {
+        await waitForMockHistoricalSignal();
+        payloadText = JSON.stringify(buildMockHistoricalPayload(signalName, Date.parse(start), Date.parse(end), source));
+    } else {
+        const response = await fetch(url, { cache: "no-store" });
 
-    if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to fetch historical signal ${signalName}: ${response.status} ${errorText}`);
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Failed to fetch historical signal ${signalName}: ${response.status} ${errorText}`);
+        }
+
+        payloadText = await response.text();
     }
-
-    const payloadText = await response.text();
     const { resolution_ms, rows } = parseHistoricalPayload(payloadText);
 
     return {
