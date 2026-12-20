@@ -24,9 +24,9 @@ void broadcast()
     // TODO: calibrate BRAKE_PEDAL_MAX_PSI as 100 % pedal (hardest stop the driver uses)
     // // clamped by can from 0 to 100
     can_tx::FSM_FrontBrakePedalPercentage_set(
-        front_brake_pressure_ocsc ? 0.0f
-                                  : 100.0f * (front_pressure - BRAKE_PEDAL_MIN_PSI) /
-                                            (BRAKE_PEDAL_MAX_PSI - BRAKE_PEDAL_MIN_PSI));
+        front_brake_pressure_ocsc
+            ? 0.0f
+            : 100.0f * (front_pressure - BRAKE_PEDAL_MIN_PSI) / (BRAKE_PEDAL_MAX_PSI - BRAKE_PEDAL_MIN_PSI));
     can_alerts::infos::FrontBrakePressureOCSC_set(front_brake_pressure_ocsc);
     can_alerts::infos::FrontBrakePressureOutOfRange_set(
         front_pressure >= MAX_BRAKE_PRESSURE_PSI || front_pressure < MIN_BRAKE_PRESSURE_PSI);
