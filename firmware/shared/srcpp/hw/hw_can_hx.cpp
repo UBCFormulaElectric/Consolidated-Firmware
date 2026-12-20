@@ -244,18 +244,30 @@ static result<void> handleCallback(const FDCAN_HandleTypeDef *hfdcan, const uint
     return {};
 }
 
+// Read every waiting message, not just one. The HAL clears the interrupt flag before calling us, so messages that
+// arrived together only trigger one interrupt. Any left behind stay queued until the next message arrives, and the
+// backlog never shrinks. The H5's FIFOs only hold 3 messages, so a backlog quickly leads to dropped messages.
+static void drainRxFifo(FDCAN_HandleTypeDef *hfdcan, const uint8_t fifo)
+{
+    while (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, fifo) > 0U)
+    {
+        if (not handleCallback(hfdcan, fifo))
+        {
+            break; // don't get stuck in the interrupt if a read fails
+        }
+    }
+}
+
 CFUNC void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, const uint32_t RxFifo0ITs)
 {
     UNUSED(RxFifo0ITs);
-    while (not handleCallback(hfdcan, FDCAN_RX_FIFO0))
-        ;
+    drainRxFifo(hfdcan, FDCAN_RX_FIFO0);
 }
 
 CFUNC void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, const uint32_t RxFifo1ITs)
 {
     UNUSED(RxFifo1ITs);
-    while (not handleCallback(hfdcan, FDCAN_RX_FIFO1))
-        ;
+    drainRxFifo(hfdcan, FDCAN_RX_FIFO1);
 }
 
 CFUNC void HAL_FDCAN_TxBufferCompleteCallback(FDCAN_HandleTypeDef *hfdcan, const uint32_t BufferIndexes)
