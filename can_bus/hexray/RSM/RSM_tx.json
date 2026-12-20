@@ -131,7 +131,7 @@
   "Brakes": {
     "msg_id": 712,
     "cycle_time": 10,
-    "description": "Front and rear brake pressures",
+    "description": "Rear brake pressures",
     "signals": {
       "RearBrakePressure": {
         "resolution": 0.1,
