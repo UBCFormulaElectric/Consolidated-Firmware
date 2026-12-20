@@ -8,7 +8,7 @@
 #include "app_canTx.hpp"
 #include "app_canUtils.hpp"
 
-#define MAX_DISCHARGE_POWER_LIMIT_W 78.0e3f
+#define MAX_DISCHARGE_POWER_LIMIT_W 67.0e3f
 #define MAX_CHARGE_POWER_LIMIT_W 15.0e3f
 #define TEMP_DERATING_THRESHOLD_C 50.0f
 #define MAX_CELL_TEMP_WARNING_C 55.0f
