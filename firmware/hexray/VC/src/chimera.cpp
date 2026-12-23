@@ -81,11 +81,11 @@ class VCChimeraConfig : public chimera_v2::config
             case vc_GpioNetName_GPIO_BAT_CHRG_MODE:
                 return std::cref(bat_chrg_mode);
             case vc_GpioNetName_GPIO_BAT_CHRG_nSHDN:
-                return std::cref(bat_chrg_nSHDN);
+                return std::cref(bat_chrg_en);
             case vc_GpioNetName_GPIO_IMU_FSYNC:
                 return std::cref(imu_fsync);
             case vc_GpioNetName_GPIO_PWR_MTR_nALERT:
-                return std::cref(pwr_mtr_nalert);
+                return std::cref(pwr_mtr_alert);
             case vc_GpioNetName_GPIO_BOOT:
                 return std::cref(boot);
             case vc_GpioNetName_GPIO_LED:

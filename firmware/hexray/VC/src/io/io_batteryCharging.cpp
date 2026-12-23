@@ -11,14 +11,14 @@ namespace io::batteryCharging
 {
 void charger_enable(void)
 {
-    bat_chrg_nSHDN.writePin(enable::HIGH);
+    bat_chrg_en.writePin(true);
 }
 void charger_disable(void)
 {
-    bat_chrg_nSHDN.writePin(enable::LOW);
+    bat_chrg_en.writePin(false);
 }
 bool check_status(void)
 {
-    return bat_chrg_nSHDN.readPin();
+    return bat_chrg_en.readPin();
 }
 } // namespace io::batteryCharging

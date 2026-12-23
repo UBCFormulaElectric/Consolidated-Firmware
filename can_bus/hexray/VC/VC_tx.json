@@ -1066,6 +1066,13 @@
       },
       "Charging": {
         "bits": 1
+      },
+      "LvSoc": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%",
+        "description": "LV battery state of charge (coulomb counting, seeded from OCV)"
       }
     },
     "data_capture": {

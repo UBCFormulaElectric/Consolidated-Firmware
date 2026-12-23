@@ -19,6 +19,11 @@ inline constexpr float M_2PI_F = 2.0f * M_PI_F;
     return static_cast<uint32_t>(time_s * 1000.0f);
 }
 
+[[nodiscard]] inline constexpr uint32_t MS_TO_S(const float time_s)
+{
+    return static_cast<uint32_t>(time_s / 1000.0f);
+}
+
 inline constexpr float MIN_TO_HOUR = 60.0f;
 
 // Convert seconds to hours

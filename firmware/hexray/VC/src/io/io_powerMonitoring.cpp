@@ -202,6 +202,6 @@ result<void> monitor_power_inputs()
 
 result<bool> is_alert_asserted()
 {
-    return !pwr_mtr_nalert.readPin();
+    return pwr_mtr_alert.readPin();
 }
 } // namespace io::powerMonitoring
