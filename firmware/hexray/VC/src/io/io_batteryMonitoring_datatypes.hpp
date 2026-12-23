@@ -5,7 +5,6 @@
 // Temp
 #define REFACTORED_CODE_BUILD 1
 
-/* -------------------- Shared by both drivers ------------------------- */
 // Messages to the IC can be send/requested by either direct COMMANDs or SUBCOMMANDs
 /**
  * @brief The two types of messages
@@ -15,6 +14,9 @@ enum class Action : uint16_t
     COMMAND, 
     SUBCOMMAND
 };
+/**
+ * @brief An address will consist of the type of message + it's identifier which is either a byte (COMMAND) or two (SUBCOMMAND)
+ */
 struct Address
 {
     Action action;
@@ -199,6 +201,9 @@ inline constexpr Address DSG_FET_PROTECTIONS_C = { Action::SUBCOMMAND, 0x926B };
 // Additional Measurements [Section 4]
 inline constexpr Address MEASUREMENTS_A = { Action::SUBCOMMAND, 0x0075 };
 inline constexpr Address MEASUREMENTS_B = { Action::SUBCOMMAND, 0x0076 };
+
+// Host-controlled cell balancing [Section 10.1], bitmask of cells (see CellBalance_BitMask), 0 turns it off
+inline constexpr Address CB_ACTIVE_CELLS = { Action::SUBCOMMAND, 0x0083 };
 
 // Cell voltages captured when a COV/CUV fault fires
 struct snapshotReading : Address

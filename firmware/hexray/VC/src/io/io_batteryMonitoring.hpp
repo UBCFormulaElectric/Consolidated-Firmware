@@ -50,6 +50,16 @@ template <typename T> result<T> getStatus();
  */
 result<std::array<uint16_t, 5>> getCellSnapshot(const snapshotReading request);
 /**
+ * @brief Starts balancing the given cells. The chip stops by itself after its balance interval (20 s by default)
+ * @param mask CellBalance_BitMask bits of the cells to balance, 0 turns balancing off
+ */
+result<void> setBalancing(uint16_t mask);
+/**
+ * @brief Reads which cells the chip is balancing right now. A new mask can take up to ~1 s to take effect
+ * @return CellBalance_BitMask bits
+ */
+result<uint16_t> getBalancing();
+/**
  * @brief Gets the accumulated passed charge (upper 32 bits integer, lower 32 bits fractional, userAh)
  * @param void
  */

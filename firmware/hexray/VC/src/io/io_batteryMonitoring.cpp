@@ -18,7 +18,7 @@ namespace io::batteryMonitoring
 #if defined(REFACTORED_CODE_BUILD) && REFACTORED_CODE_BUILD
 
 // DTCM?
-static volatile bool alert_pending = false;
+static volatile bool alert_pending{false};
 
 /* -------------------- Alert Handling ------------------------- */
 
@@ -32,7 +32,7 @@ bool consumeAlertPending()
 {
     // Non-atomic operation (read then write), wrap with critical section
     taskENTER_CRITICAL();
-    const bool was_pending = alert_pending;
+    const bool was_pending{alert_pending};
     alert_pending = false;
     taskEXIT_CRITICAL();
     return was_pending;
@@ -41,12 +41,12 @@ bool consumeAlertPending()
 /* -------------------- Helpers ------------------------- */
 static result<void> readRegister(const uint16_t reg, const std::span<uint8_t> data)
 {
-    auto result = util::retry([&]() { return bat_mon.memoryRead(reg, data); }, 5);
+    auto result{util::retry([&]() { return bat_mon.memoryRead(reg, data); }, 5)};
     return result;
 }
 static result<void> writeRegister(const uint16_t reg, const std::span<const uint8_t> data)
 {
-    auto result = util::retry([&]() { return bat_mon.memoryWrite(reg, data); }, 5);
+    auto result{util::retry([&]() { return bat_mon.memoryWrite(reg, data); }, 5)};
     return result;
 }
 /* -------------------- Commands and Subcommands [Section 3.1] ------------------------- */
@@ -65,8 +65,8 @@ static result<void> write(const Address addr, const std::span<const uint8_t> dat
             return std::unexpected(ErrorCode::OUT_OF_RANGE);
         }
 
-        uint8_t low_byte  = static_cast<uint8_t>(addr.code & 0x00FF);
-        uint8_t high_byte = static_cast<uint8_t>(addr.code >> 8);
+        uint8_t low_byte{static_cast<uint8_t>(addr.code & 0x00FF)};
+        uint8_t high_byte{static_cast<uint8_t>(addr.code >> 8)};
 
         // 1. Write the 16-bit subcommand address to 0x3E and 0x3F
         RETURN_IF_ERR(writeRegister(Communications::REG_LOWER, std::span<uint8_t>(&low_byte, 1)));
@@ -76,9 +76,9 @@ static result<void> write(const Address addr, const std::span<const uint8_t> dat
         {  
             {
                 // Wait for completion
-                for (uint32_t attempt = 0; attempt < RETRIES; attempt++)
+                for (uint32_t attempt{0}; attempt < RETRIES; attempt++)
                 {
-                    uint8_t low = 0xFF, high = 0xFF;
+                    uint8_t low{0xFF}, high{0xFF};
                     RETURN_IF_ERR(readRegister(Communications::REG_LOWER, std::span<uint8_t>(&low, 1)));
                     RETURN_IF_ERR(readRegister(Communications::REG_UPPER, std::span<uint8_t>(&high, 1)));
                     if (low == low_byte && high == high_byte) return {};
@@ -92,14 +92,14 @@ static result<void> write(const Address addr, const std::span<const uint8_t> dat
         RETURN_IF_ERR(writeRegister(Communications::REG_DATA, data));
 
         // 3. Calculate Checksum, 8-bit sum of subcommand bytes + data bytes, bitwise inverted
-        uint8_t sum = low_byte + high_byte;
+        uint8_t sum{static_cast<uint8_t>(low_byte + high_byte)};
         for (const uint8_t byte : data)
         {
             sum += byte;
         }
 
         // 4. Write checksum to 0x60 and length (data bytes + 4) to 0x61
-        std::array<uint8_t, 2> check_and_len = { { static_cast<uint8_t>(~sum), static_cast<uint8_t>(data.size() + Communications::SUBCOMMAND_BYTES) } };
+        std::array<uint8_t, 2> check_and_len{ { static_cast<uint8_t>(~sum), static_cast<uint8_t>(data.size() + Communications::SUBCOMMAND_BYTES) } };
         // Writing length to 0x61 forces the chip to verify the checksum and save the data
         RETURN_IF_ERR(writeRegister(Communications::REG_CHECKSUM, check_and_len));
     }
@@ -116,8 +116,8 @@ static result<void> read(const Address addr, const std::span<uint8_t> data)
     }
     else if (addr.action == Action::SUBCOMMAND)
     {
-        uint8_t low_byte  = static_cast<uint8_t>(addr.code & 0x00FF);
-        uint8_t high_byte = static_cast<uint8_t>(addr.code >> 8);
+        uint8_t low_byte{static_cast<uint8_t>(addr.code & 0x00FF)};
+        uint8_t high_byte{static_cast<uint8_t>(addr.code >> 8)};
 
         // 1. Write lower byte of subcommand to 0x3E
         RETURN_IF_ERR(writeRegister(Communications::REG_LOWER, std::span<uint8_t>(&low_byte, 1)));
@@ -125,9 +125,9 @@ static result<void> read(const Address addr, const std::span<uint8_t> data)
         RETURN_IF_ERR(writeRegister(Communications::REG_UPPER, std::span<uint8_t>(&high_byte, 1)));
 
         // 3. Read 0x3E and 0x3F until they return what was written (0xFF means not done yet)
-        bool subcmd_ready = false;
-        uint8_t low_status = 0xFF, high_status = 0xFF;
-        for (size_t attempt = 0; attempt < RETRIES; attempt++)
+        bool subcmd_ready{false};
+        uint8_t low_status{0xFF}, high_status{0xFF};
+        for (size_t attempt{0}; attempt < RETRIES; attempt++)
         {
             RETURN_IF_ERR(readRegister(Communications::REG_LOWER, std::span<uint8_t>(&low_status, 1)));
             RETURN_IF_ERR(readRegister(Communications::REG_UPPER, std::span<uint8_t>(&high_status, 1)));
@@ -144,7 +144,7 @@ static result<void> read(const Address addr, const std::span<uint8_t> data)
         }
 
         // 4. Read the length of response from 0x61
-        uint8_t total_len = 0;
+        uint8_t total_len{0};
         RETURN_IF_ERR(readRegister(Communications::REG_DATALENGTH, std::span<uint8_t>(&total_len, 1)));
         if (total_len < Communications::SUBCOMMAND_BYTES)
         {
@@ -152,7 +152,7 @@ static result<void> read(const Address addr, const std::span<uint8_t> data)
         }
 
         // 5. Read buffer starting at 0x40 for the expected length
-        const uint8_t buffer_len = total_len - Communications::SUBCOMMAND_BYTES;
+        const uint8_t buffer_len{static_cast<uint8_t>(total_len - Communications::SUBCOMMAND_BYTES)};
         if (buffer_len > data.size())
         {
             return std::unexpected(ErrorCode::OUT_OF_RANGE);
@@ -163,10 +163,10 @@ static result<void> read(const Address addr, const std::span<uint8_t> data)
         }
 
         // 6. Read the checksum at 0x60 and verify it matches the data read
-        uint8_t received_checksum = 0;
+        uint8_t received_checksum{0};
         RETURN_IF_ERR(readRegister(Communications::REG_CHECKSUM, std::span<uint8_t>(&received_checksum, 1)));
-        uint8_t sum = low_byte + high_byte;
-        for (size_t i = 0; i < static_cast<size_t>(buffer_len); i++)
+        uint8_t sum{static_cast<uint8_t>(low_byte + high_byte)};
+        for (size_t i{0}; i < static_cast<size_t>(buffer_len); i++)
         {
             sum += data[i];
         }
@@ -196,7 +196,7 @@ template <typename T>
     requires(std::same_as<T, cellReading> || std::same_as<T, systemReading>)
 result<float> getVoltage(const T request)
 {
-    uint16_t voltage = 0;
+    uint16_t voltage{0};
     RETURN_IF_ERR(read(request, voltage));
     if (std::same_as<T, cellReading>)
     {
@@ -213,7 +213,7 @@ template result<float> getVoltage<systemReading>(const systemReading request);
 /* -------------------- Current Reading ------------------------- */
 result<float> getCurrent()
 {
-    uint16_t current = 0;
+    uint16_t current{0};
     RETURN_IF_ERR(read(CURRENT_A, current));
     return static_cast<float>(static_cast<int16_t>(current)) / 1000.0f;
 }
@@ -221,7 +221,7 @@ result<float> getCurrent()
 /* -------------------- Temperature Reading ------------------------- */
 result<float> getTemperature()
 {
-    uint16_t temp = 0;
+    uint16_t temp{0};
     RETURN_IF_ERR(read(DIE_TEMPERATURE_C, temp));
     return static_cast<float>(temp) / 10.0f - 273.15f;
 }
@@ -230,40 +230,40 @@ result<float> getTemperature()
 static result<void> protectionInit()
 {
     // 1. ALERT pin is configured as high-Z
-    const uint8_t alert = 0x02;
+    const uint8_t alert{0x02};
     RETURN_IF_ERR(write(ALERT_PIN_CONFIG, alert));
 
     // 2. Permanent faults disabled!! Don't report them
-    const uint8_t pf_alert_mask = 0x00;
+    const uint8_t pf_alert_mask{0x00};
     RETURN_IF_ERR(write(PF_ALERT_MASK_A, pf_alert_mask));
     RETURN_IF_ERR(write(PF_ALERT_MASK_B, pf_alert_mask));
 
     // 3. Overvoltage/undervoltage thresholds
-    const uint8_t overvoltage  = 0x55; // 85 * 50.6 mV = 4.30 V
-    const uint8_t undervoltage = 0x32; // 50 * 50.6 mV = 2.53 V
+    const uint8_t overvoltage{0x55}; // 85 * 50.6 mV = 4.30 V
+    const uint8_t undervoltage{0x32}; // 50 * 50.6 mV = 2.53 V
     RETURN_IF_ERR(write(COV_THRESHOLD, overvoltage));
     RETURN_IF_ERR(write(CUV_THRESHOLD, undervoltage));
 
     // 4. Overcurrent in charge threshold, charger worst case current is 4.1 A
-    const uint8_t occ_threshold = 8; // ~5.2 A
+    const uint8_t occ_threshold{8}; // ~5.2 A
     RETURN_IF_ERR(write(OCC_THRESHOLD, occ_threshold));
 
     // 5. Enabled Protections A: OCC, COV, CUV. Confirm w/ the VC mans what the fuck they want for the SCD, OCD1, OCD2. fuse rn is rated for 15/16 A
-    const uint8_t enabled_protections_a = 0x1C; // set to 0xFC once confirmed and update subsequent shit
+    const uint8_t enabled_protections_a{0x1C}; // set to 0xFC once confirmed and update subsequent shit
     RETURN_IF_ERR(write(ENABLED_PROTECTIONS_A, enabled_protections_a));
 
     // 6. Enabled Protections B: OTINT, UTINT 
-    const uint8_t enabled_protections_b = 0x44;
+    const uint8_t enabled_protections_b{0x44};
     RETURN_IF_ERR(write(ENABLED_PROTECTIONS_B, enabled_protections_b));
 
     // 7. Safety alerts that are reported: OCC/COV/CUV and internal die overtemperature
-    const uint8_t sf_alert_mask_a = 0x1C;
-    const uint8_t sf_alert_mask_b = 0x40;
+    const uint8_t sf_alert_mask_a{0x1C};
+    const uint8_t sf_alert_mask_b{0x40};
     RETURN_IF_ERR(write(SF_ALERT_MASK_A, sf_alert_mask_a));
     RETURN_IF_ERR(write(SF_ALERT_MASK_B, sf_alert_mask_b));
 
     // 8. drive ALERT pin
-    const uint16_t alarm_mask = 0xC000;
+    const uint16_t alarm_mask{0xC000};
     RETURN_IF_ERR(write(DEFAULT_ALARM_MASK, alarm_mask));
 
     return {};
@@ -273,24 +273,24 @@ static result<void> protectionInit()
 static result<void> fetInit()
 {
     // 1. FET_EN leaves FET Test mode so the chip can drive the FETs.
-    const uint16_t mfg_status_init = 0x0010;
+    const uint16_t mfg_status_init{0x0010};
     RETURN_IF_ERR(write(MFG_STATUS_CONFIG, mfg_status_init));
 
     // 2. FET Options
-    const uint8_t fet_options = 0x0D;
+    const uint8_t fet_options{0x0D};
     RETURN_IF_ERR(write(FET_OPTIONS, fet_options));
 
     // 3. Charge pump, lowk realizeing that i should find a way to make it more clear what bits i am setting. will add next commit ig bomba
-    const uint8_t chg_pump_control = 0x01;
+    const uint8_t chg_pump_control{0x01};
     RETURN_IF_ERR(write(CHG_PUMP_CONTROL, chg_pump_control));
 
     // 4. Which protection faults turn off each FET (REVIEW!!!)
-    const uint8_t chg_fet_protections_a = 0x98;
-    const uint8_t chg_fet_protections_b = 0xD5;
-    const uint8_t chg_fet_protections_c = 0x56;
-    const uint8_t dsg_fet_protections_a = 0xE4;
-    const uint8_t dsg_fet_protections_b = 0xE6;
-    const uint8_t dsg_fet_protections_c = 0xE2;
+    const uint8_t chg_fet_protections_a{0x98};
+    const uint8_t chg_fet_protections_b{0xD5};
+    const uint8_t chg_fet_protections_c{0x56};
+    const uint8_t dsg_fet_protections_a{0xE4};
+    const uint8_t dsg_fet_protections_b{0xE6};
+    const uint8_t dsg_fet_protections_c{0xE2};
     RETURN_IF_ERR(write(CHG_FET_PROTECTIONS_A, chg_fet_protections_a));
     RETURN_IF_ERR(write(CHG_FET_PROTECTIONS_B, chg_fet_protections_b));
     RETURN_IF_ERR(write(CHG_FET_PROTECTIONS_C, chg_fet_protections_c));
@@ -320,6 +320,18 @@ result<std::array<uint16_t, 5>> getCellSnapshot(const snapshotReading request)
     return std::array<uint16_t, 5>{ { snapshot[0], snapshot[1], snapshot[2], snapshot[3], snapshot[4] } };
 }
 
+/* -------------------- Cell Balancing ------------------------- */
+result<void> setBalancing(const uint16_t mask)
+{
+    return write(CB_ACTIVE_CELLS, mask);
+}
+result<uint16_t> getBalancing()
+{
+    uint16_t mask{0};
+    RETURN_IF_ERR(read(CB_ACTIVE_CELLS, mask));
+    return mask;
+}
+
 /* -------------------- Initialization ------------------------- */
 result<void> init()
 {
@@ -328,7 +340,7 @@ result<void> init()
 
     // 2.0 Check to see if chip is in DEEPSLEEP
     ControlStatus deepsleep_status{};
-    uint32_t deepsleep_attempt = 0;
+    uint32_t deepsleep_attempt{0};
 
     RETURN_IF_ERR(read(ControlStatus::CONTROL_STATUS, deepsleep_status.raw_value));
     while (deepsleep_status.bits.DEEPSLEEP)
@@ -349,7 +361,7 @@ result<void> init()
 
     // 2.1 Check to see if the device is in SLEEP
     BatteryStatus sleep_status{};
-    uint32_t sleep_attempt = 0;
+    uint32_t sleep_attempt{0};
     RETURN_IF_ERR(read(BatteryStatus::BATTERY_STATUS, sleep_status.raw_value));
     while (sleep_status.bits.SLEEP)
     {
@@ -368,9 +380,9 @@ result<void> init()
     // 3.0 Put the device into CONFIG_UPDATE mode
     RETURN_IF_ERR(write(CONFIG_UPDATE));
     BatteryStatus cfg_update{};
-    bool cfg_update_rdy = false;
+    bool cfg_update_rdy{false};
 
-    for (uint32_t attempt = 0; attempt < RETRIES; attempt++)
+    for (uint32_t attempt{0}; attempt < RETRIES; attempt++)
     {
         if (read(BatteryStatus::BATTERY_STATUS, cfg_update.raw_value).has_value())
         {
@@ -392,13 +404,13 @@ result<void> init()
     // 4.0 Modify internal settings
 
     // Four cell config
-    const uint16_t vcell_mode = 0x001B;
+    const uint16_t vcell_mode{0x001B};
     RETURN_IF_ERR(write(MODE_VCELL, vcell_mode));
 
     // Coulomb counter calibration for the 3 mOhm sense resistor
     // CC Gain = 7.4768 / R_sense(mOhm), Capacity Gain = CC Gain * 298261.6178
-    const float cc_gain = 7.4768f / 3.0f;
-    const float capacity_gain = cc_gain * 298261.6178f;
+    const float cc_gain{7.4768f / 3.0f};
+    const float capacity_gain{cc_gain * 298261.6178f};
     RETURN_IF_ERR(write(CC_GAIN, cc_gain));
     RETURN_IF_ERR(write(CAPACITY_GAIN, capacity_gain));
 
