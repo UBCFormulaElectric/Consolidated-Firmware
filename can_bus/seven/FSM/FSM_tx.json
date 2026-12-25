@@ -1,0 +1,335 @@
+{
+  "Vitals": {
+    "msg_id": 600,
+    "cycle_time": 100,
+    "description": "FSM vitals message.",
+    "signals": {
+      "Heartbeat": {
+        "bits": 1
+      }
+    }
+  },
+  "Debug": {
+    "msg_id": 607,
+    "cycle_time": 1000,
+    "description": "FSM Debug Signals",
+    "signals": {
+      "TxOverflowCount": {
+        "bits": 16
+      },
+      "RxOverflowCount": {
+        "bits": 16
+      },
+      "ResetReason": {
+        "enum": "CanResetReason"
+      },
+      "StackOverflowTask": {
+        "bits": 32
+      },
+      "WatchdogTimeoutTask": {
+        "bits": 32
+      }
+    }
+  },
+  "Bootup": {
+    "msg_id": 608,
+    "cycle_time": null,
+    "description": "Async bootup message!",
+    "signals": {}
+  },
+  "CommitInfo": {
+    "msg_id": 609,
+    "cycle_time": 100,
+    "description": "FSM Commit Info",
+    "signals": {
+      "Hash": {
+        "bits": 32
+      },
+      "Clean": {
+        "bits": 1
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "Steering": {
+    "msg_id": 610,
+    "cycle_time": 10,
+    "description": "Steering angle.",
+    "signals": {
+      "SteeringAngle": {
+        "resolution": 0.1,
+        "min": -110,
+        "max": 110,
+        "unit": "deg"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "Apps": {
+    "msg_id": 611,
+    "cycle_time": 10,
+    "description": "Primary (P) and secondary (S) accelerator percentages.",
+    "signals": {
+      "PappsMappedPedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "SappsMappedPedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "PappsRawPedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "SappsRawPedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "Brake": {
+    "msg_id": 612,
+    "cycle_time": 10,
+    "description": "Front and rear brake pressures",
+    "signals": {
+      "FrontBrakePressure": {
+        "resolution": 1,
+        "min": 0,
+        "max": 2500,
+        "unit": "psi"
+      },
+      "BrakeActuated": {
+        "bits": 1
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "Suspension": {
+    "msg_id": 613,
+    "cycle_time": 100,
+    "description": "Suspension travel",
+    "signals": {
+      "LeftSuspensionTravel": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 50,
+        "unit": "cm"
+      },
+      "RightSuspensionTravel": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 50,
+        "unit": "cm"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "IMU": {
+    "msg_id": 614,
+    "cycle_time": 10,
+    "description": "IMU data",
+    "signals": {
+      "AccelX": {
+        "resolution": 0.01,
+        "min": -5,
+        "max": 5,
+        "unit": "g"
+      },
+      "AccelY": {
+        "resolution": 0.01,
+        "min": -5,
+        "max": 5,
+        "unit": "g"
+      },
+      "AccelZ": {
+        "resolution": 0.01,
+        "min": -5,
+        "max": 5,
+        "unit": "g"
+      },
+      "GyroX": {
+        "resolution": 0.01,
+        "min": -250,
+        "max": 250,
+        "unit": "deg/s"
+      },
+      "GyroY": {
+        "resolution": 0.01,
+        "min": -250,
+        "max": 250,
+        "unit": "deg/s"
+      },
+      "GyroZ": {
+        "resolution": 0.01,
+        "min": -250,
+        "max": 250,
+        "unit": "deg/s"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 10
+    }
+  },
+  "ShdnNodeStatus": {
+    "msg_id": 615,
+    "cycle_time": 10,
+    "description": "FSM Shutdown Node Status",
+    "signals": {
+      "BOTSOKStatus": {
+        "bits": 1
+      },
+      "COCKPITOKStatus": {
+        "bits": 1
+      },
+      "FrontLeftILCKOKStatus": {
+        "bits": 1
+      },
+      "FrontRightILCKOKStatus": {
+        "bits": 1
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  },
+  "CPUDataLogInfo": {
+    "msg_id": 616,
+    "cycle_time": 100,
+    "description": "FSM cpu and stack information",
+    "signals": {
+      "CoreCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "CoreCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1HzCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1HzCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1HzStackUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun100HzCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun100HzCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun100HzStackUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1kHzCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1kHzCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRun1kHzStackUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanTxCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanTxCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanTxStackUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanRxCpuUsageMax": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanRxCpuUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "TaskRunCanRxStackUsage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 1000,
+      "log_cycle_time": 1000
+    }
+  }
+}
