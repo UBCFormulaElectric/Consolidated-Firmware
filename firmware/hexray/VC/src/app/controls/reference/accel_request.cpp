@@ -8,20 +8,18 @@ using namespace app::controls::params;
 
 namespace app::controls::reference::accel_request
 {
+float brakeDerateFactor(const float brake)
+{
+    return std::clamp(
+        (BRAKE_NO_DRIVE_THRESHOLD - brake) / (BRAKE_NO_DRIVE_THRESHOLD - BRAKE_ACTIVE_THRESHOLD), 0.0f, 1.0f);
+}
+
 AccelRequest compute(float apps, float brake, float vx_mps, bool regen_enabled)
 {
-    // TODO: brake blending (regen in proportion to the brake pedal). May require some kind of brake model.
-    // Net longitudinal request from both pedals (each 0..1). Braking requests fade out at low speed so the motors
-    // stop helping before standstill (otherwise they lock the wheels / reverse the car); the brakes finish the stop.
-    // const float pedal      = state.apps - state.brake;
-    // const float brake_fade = std::clamp(state.vx_mps / BRAKE_FADE_SPEED_mps, 0.0f, 1.0f);
-    // const float ax_mps2_setpoint = pedal >= 0 ? MAX_AX_mps2 * pedal : MAX_AX_mps2 * pedal * brake_fade;
-
-    const float vx_kmh                  = MPS_TO_KMH(vx_mps);
-    float       accel_request           = std::clamp((apps - PEDAL_DEADZONE) / (1.0f - PEDAL_DEADZONE), 0.0f, 1.0f);
-    float       regen_derate_factor     = std::clamp((vx_kmh - MIN_SPEED_REGEN_kmh) / MIN_SPEED_REGEN_kmh, 0.0f, 1.0f);
-    float       brake_derate_factor     = std::clamp(5.0f * (1.0f - brake), 0.0f, 1.0f);
-    float       low_pedal_derate_factor = std::clamp((apps / PEDAL_DEADZONE), 0.0f, 1.0f);
+    const float vx_kmh              = MPS_TO_KMH(vx_mps);
+    float       accel_request       = apps; // no dead zone here: the FSM already has one at the pedal sensor
+    const float regen_derate_factor = std::clamp((vx_kmh - MIN_SPEED_REGEN_kmh) / MIN_SPEED_REGEN_kmh, 0.0f, 1.0f);
+    const float brake_derate_factor = brakeDerateFactor(brake);
 
     /**
      * With Regen enabled, we remap the acceleration pedal to enable one pedal driving:
@@ -87,11 +85,18 @@ AccelRequest compute(float apps, float brake, float vx_mps, bool regen_enabled)
         }
     }
 
-    // While the driver brakes, never request drive: the motors must not work against the mechanical brakes (this also
-    // covers throttle and brake pressed together). Regen requests pass through.
-    if (brake > BRAKE_ACTIVE_THRESHOLD)
+    // Without a drive request, an axle must not get a net positive torque: the yaw moment, sensor noise or an error of
+    // the speed estimate can move the car at standstill, and while the driver brakes lightly, the speed controllers
+    // push against the mechanical brakes (enough pack current to trip the hardware BSPD). The ramp starts at the drive
+    // request and not at the pedal, so the dead zone and the regen region are included.
+    const float low_pedal_derate_factor = std::clamp(accel_request / LOW_PEDAL_DERATE_RANGE, 0.0f, 1.0f);
+
+    // While the driver brakes, the motors must not work against the mechanical brakes (this also covers throttle and
+    // brake pressed together): the drive request goes down linearly to 0 between BRAKE_ACTIVE_THRESHOLD and
+    // BRAKE_NO_DRIVE_THRESHOLD. Regen requests pass through.
+    if (accel_request > 0.0f)
     {
-        accel_request = std::min(accel_request, 0.0f);
+        accel_request *= brake_derate_factor;
     }
 
     tv_debug_data.accel_req.accel_request = accel_request;

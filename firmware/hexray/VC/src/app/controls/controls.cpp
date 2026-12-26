@@ -1,7 +1,9 @@
 #include "controls/controls.hpp"
+#include "controls/torque_limits.hpp"
 #include "controls/controls_matlab.h" // this is just for matlab interface syncing
 
 #include "controls/datatypes/vehicle_state.hpp"
+#include "controls/datatypes/wheel_set.hpp"
 #include "controls/estimation/state_estimator.hpp"
 #include "controls/reference/yaw_rate_controller.hpp"
 #include "controls/reference/accel_request.hpp"
@@ -58,7 +60,8 @@ ControlOutput update(const VehicleState &state, const ControlsConfig &config)
     torque_max_Nm.copyTo(tv_debug_data.accel_req.torque_max_Nm);
     torque_min_Nm.copyTo(tv_debug_data.accel_req.torque_min_Nm);
 
-    return { kappas, torque_max_Nm, torque_min_Nm };
+    return { kappas, torque_max_Nm, torque_min_Nm,
+             accel_request.brake_derate_factor * accel_request.low_pedal_derate_factor };
 }
 
 ControlOutputAutonomous updateAutonomous(const VehicleState &state, const ControlsConfig &config)
@@ -134,8 +137,9 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     const wheel_set<float> vx_wheel_mps = { v_wheel_mps.fl.x, v_wheel_mps.fr.x, v_wheel_mps.rl.x, v_wheel_mps.rr.x };
     const wheel_set<float> fz_N         = state.estFz_N(); // shared by the speed setpoints and the tire model
 
+
     // Tire model at the slip ratio setpoints (same operating point as the allocator), for the tire feedforward
-    const wheel_set<Pair<float>> tire_forces_N = estimation::tireForces_N(fz_N, alpha_rad, control.kappas);
+    const wheel_set<Pair<float>> tire_forces_N = estimation::tireForces_N(fz_N, alpha_rad, control.kappa_setpoints);
     const wheel_set<float> fx_N  = { tire_forces_N.fl.x, tire_forces_N.fr.x, tire_forces_N.rl.x, tire_forces_N.rr.x };
     const wheel_set<float> my_Nm = estimation::tireMy_Nm(fx_N, fz_N, vx_wheel_mps);
     const wheel_set<float> radial_deflection_m =
@@ -144,12 +148,15 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     // Speed controller: a PID per wheel that tracks the motor speed setpoints, with the tire feedforward, limited to
     // the per-wheel torque limits.
     wheel_set<float> motor_torque_Nm = actuation::speed_controller::computeTorque(
-        motorOmegaSetpoints(control.kappas, v_wheel_mps, fz_N), motor_omega_radps, fx_N, radial_deflection_m, my_Nm,
-        control.torque_max_Nm, control.torque_min_Nm);
+        motorOmegaSetpoints(control.kappa_setpoints, v_wheel_mps, fz_N), motor_omega_radps, fx_N, radial_deflection_m,
+        my_Nm, alpha_rad, control.torque_max_Nm, control.torque_min_Nm);
 
-    if (braking)
+    // Net positive torque on each axle: 0 without a drive request, then a linear ramp up with the request
+    // (LOW_PEDAL_DERATE_RANGE), and a linear ramp down with the brake (BRAKE_ACTIVE_THRESHOLD to
+    // BRAKE_NO_DRIVE_THRESHOLD). The left/right difference stays, for the yaw moment.
+    if (control.drive_factor < 1.0f)
     {
-        motor_torque_Nm = actuation::limitAxleTorque(motor_torque_Nm, control.torque_min_Nm, 0.0f);
+        motor_torque_Nm = actuation::derateAxleTorque(motor_torque_Nm, control.torque_min_Nm, control.drive_factor);
     }
 
     // The battery power limits come last: they are the hard limit from the BMS.
@@ -186,20 +193,21 @@ app::controls::ControlOutput control{};
 } // namespace
 
 extern "C" void update_matlab(
-    const double r_radps,
-    const double ax_g,
-    const double ay_g,
-    const double apps,
-    const double brake,
-    const double steering_wheel_angle_rad,
-    const double gps_vx_mps,
-    const double gps_vy_mps,
-    const bool   enable_gps,
-    const double wheel_omega_radps[4],
-    const double discharge_limit_W,
-    const double charge_limit_W,
-    double       torque_request_Nm[4],
-    tv_debug    *debug)
+    const double  r_radps,
+    const double  ax_g,
+    const double  ay_g,
+    const double  apps,
+    const double  brake,
+    const double  steering_wheel_angle_rad,
+    const double  gps_vx_mps,
+    const double  gps_vy_mps,
+    const bool    enable_gps,
+    const double  wheel_omega_radps[4],
+    const double  discharge_limit_W,
+    const double  charge_limit_W,
+    const int32_t drive_mode,
+    double        torque_request_Nm[4],
+    tv_debug     *debug)
 {
     // The Vehicle Dynamics Blockset plant reports body quantities in SAE J670 axes (x forward, y right, z down:
     // positive steer / yaw rate / lateral velocity / lateral accel = to the right). The estimator and controller use
@@ -229,11 +237,11 @@ extern "C" void update_matlab(
     const ControlsConfig config = {
         .regen_enabled = false,
         .tv_enabled    = true,
-        .drive_mode    = app::can_utils::DriveMode::TRACK,
+        .drive_mode    = static_cast<app::can_utils::DriveMode>(drive_mode),
     };
 
     // High level controller and optimizer: slip ratio setpoints and torque limits
-    if (tick++ % 5 == 0)
+    if (tick++ % 1 == 0)
     {
         control = update(state, config);
     }

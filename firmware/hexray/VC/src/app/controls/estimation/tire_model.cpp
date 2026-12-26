@@ -22,25 +22,14 @@ namespace
 
         return value < 0.0f ? -SMALL_EPSILON : SMALL_EPSILON;
     }
-    [[nodiscard, maybe_unused]] double safeTemplateDenominator(const double value)
+    [[nodiscard, maybe_unused]] DecimalDual<float> safeTemplateDenominator(const DecimalDual<float> &value)
     {
-        const double small_epsilon = static_cast<double>(SMALL_EPSILON);
-
-        if (std::fabs(value) >= small_epsilon)
-        {
+        const float primal = autodiff::val(value);
+        if (std::fabs(primal) >= SMALL_EPSILON)
             return value;
-        }
-
-        return value < 0.0 ? -small_epsilon : small_epsilon;
+        return primal < 0.0f ? -SMALL_EPSILON : SMALL_EPSILON;
     }
-    [[nodiscard, maybe_unused]] DecimalDual<double> safeTemplateDenominator(const DecimalDual<double> &value)
-    {
-        const double primal = autodiff::val(value);
-        if (std::fabs(static_cast<float>(primal)) >= SMALL_EPSILON)
-            return value;
-        return primal < 0.0 ? -SMALL_EPSILON : SMALL_EPSILON;
-    }
-    [[nodiscard, maybe_unused]] float safeSignedDenominator(const float value)
+    [[nodiscard, maybe_unused]] constexpr float safeSignedDenominator(const float value)
     {
         if (std::fabs(value) >= SMALL_EPSILON)
             return value;
@@ -54,15 +43,7 @@ namespace
             return -1.0f;
         return 0.0f;
     }
-    [[nodiscard, maybe_unused]] constexpr double sign(const double value)
-    {
-        if (value > 0.0)
-            return 1.0;
-        if (value < 0.0)
-            return -1.0;
-        return 0.0;
-    }
-    [[nodiscard, maybe_unused]] DecimalDual<double> sign(const DecimalDual<double> &value)
+    [[nodiscard, maybe_unused]] DecimalDual<float> sign(const DecimalDual<float> &value)
     {
         if (value > 0.0f)
             return 1.0f;
@@ -480,7 +461,7 @@ TireModel::CombinedFyMagicFormulaCoefficients<T> TireModel::combinedFyMagicFormu
 //-------------------------------------------------------------------- MF 6.2 Pure Coefficients
 //----------------------------------------------------------------------//
 
-float TireModel::referenceNormalLoad_N() const
+constexpr float TireModel::referenceNormalLoad_N() const
 {
     return FZ0 * scaling_factors_.LFZ0;
 }

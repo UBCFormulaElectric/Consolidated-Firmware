@@ -31,7 +31,12 @@ namespace
         }
     };
 
-    const OptimizerWeights TRACK_WEIGHTS{ 2.5f, 5.0f, 100.0f };
+    // W_R 480 (was 240): robustness to tire model fit errors and to a wet track. With friction lower than the model,
+    // the slip targets go past the real tire's peak slip; the slip penalty keeps them lower. driver_sim autocross, road
+    // friction 0.60, noise and random tire errors, 12 laps, 240 -> 480: drive slip past the peak 7.2 -> 4.7 % of the
+    // lap, torque chatter -15 %, lap time +0.01 s (dry +0.14 s). 960 gives little more and asks for less torque in
+    // corners.
+    const OptimizerWeights TRACK_WEIGHTS{ 2.5f, 40.0f, 480.0f };
     const OptimizerWeights VANILLA_WEIGHTS{ 2.5f, 0.0f, 100.0f };
     const OptimizerWeights ACCELERATION_WEIGHTS{ 2.5f, 0.5f, 10.0f };
 
@@ -50,11 +55,16 @@ namespace
         }
     }
 
+    // Penalizes the change of each slip target from the previous cycle (same in every drive mode). When the request is
+    // saturated, the cost has more than one minimum, and without this term the solution can jump between them from one
+    // cycle to the next.
+    constexpr float W_DK = 1000.0f;
+
     constexpr int MAX_ITER = 20;
     // Static bound on each wheel's slip target. The tire's Fx peak moves with slip angle (~0.09 at alpha = 0,
     // ~0.24 at alpha = 0.1), so this is a compromise: too low caps cornering force, too high lets straight-line
     // targets go past the peak (unstable wheel-speed loop, second cost basin, cycle-to-cycle jumps).
-    constexpr float KAPPA_LIMIT       = 0.4f;
+    constexpr float KAPPA_LIMIT       = 0.3f;
     constexpr float NORMAL_MATRIX_EPS = 1e-6f; // Levenberg-Marquardt damping floor
     constexpr float STEP_TOLERANCE    = 1e-5f;
     constexpr float COST_TOLERANCE    = 1e-6f;
@@ -67,18 +77,20 @@ namespace
     constexpr float LM_LAMBDA_DOWN = 0.3f;
     constexpr int   LM_MAX_TRIES   = 10;
 
-    using Vec6     = Eigen::Matrix<float, 6, 1>;
-    using Vec4     = Eigen::Matrix<float, 4, 1>;
-    using Mat64    = Eigen::Matrix<float, 6, 4>;
-    using Mat44    = Eigen::Matrix<float, 4, 4>;
-    using DualVec6 = Eigen::Matrix<DecimalDual<float>, 6, 1>;
-    using DualVec4 = Eigen::Matrix<DecimalDual<float>, 4, 1>;
+    using Vec10                        = Eigen::Matrix<float, 10, 1>;
+    template <typename T> using Vec10T = Eigen::Matrix<T, 10, 1>;
+    using Vec4                         = Eigen::Matrix<float, 4, 1>;
+    template <typename T> using Vec4T  = Eigen::Matrix<T, 4, 1>;
+    using Mat104                       = Eigen::Matrix<float, 10, 4>;
+    using Mat44                        = Eigen::Matrix<float, 4, 4>;
+    using DualVec10                    = Eigen::Matrix<DecimalDual<float>, 10, 1>;
+    using DualVec4                     = Eigen::Matrix<DecimalDual<float>, 4, 1>;
 } // namespace
 
 [[nodiscard]] wheel_set<float> optimize(
-    const VehicleState  &state,
-    const float          ax_setpoint_mps2,
-    const float          mz_setpoint_Nm,
+    const VehicleState   &state,
+    const float           ax_setpoint_mps2,
+    const float           mz_setpoint_Nm,
     const ControlsConfig &config)
 {
     // Low-speed safeguard:
@@ -97,7 +109,8 @@ namespace
     const float             SQRT_W_FX      = weights.sqrt_w_fx;
     const float             SQRT_W_MZ      = weights.sqrt_w_mz;
     const float             SQRT_W_R       = weights.sqrt_w_r;
-    static Vec4             previous_kappa = Vec4::Zero(); // warm start for the next cycle
+    static const float      SQRT_W_DK      = std::sqrt(W_DK);
+    static Vec4             previous_kappa = Vec4::Zero(); // slip-change reference for the next cycle
 
     // const wheel_set<float> blended_des_f_x{
     //     .fl = low_speed_blend * des_f_x.fl,
@@ -112,7 +125,11 @@ namespace
     // - Wikipedia summary: https://en.wikipedia.org/wiki/Gauss%E2%80%93Newton_algorithm
     //
     // Residual vector for Gauss-Newton:
-    //   r = [sqrt(W_FX) * (Fx_i - des_fx_i), sqrt(W_MZ) * (Mz - des_Mz)]^float
+    //   r = [sqrt(W_FX) * (sum_i Fx_i - m * ax_setpoint) / 1000,   (total Fx error, kN)
+    //        sqrt(W_MZ) * (Mz - mz_setpoint) / 1000,               (yaw moment error, kNm)
+    //        sqrt(W_R) * kappa_fl, sqrt(W_R) * kappa_fr,           (slip regularization)
+    //        sqrt(W_R) * kappa_rl, sqrt(W_R) * kappa_rr,
+    //        sqrt(W_DK) * (kappa_i - previous_kappa_i) for each wheel]^T   (slip change from the previous cycle)
     //
     // Why this form:
     // - The allocator is naturally a least-squares problem: track desired wheel forces while also
@@ -121,67 +138,48 @@ namespace
     //   residual Jacobian J = dr/dkappa, which autodiff can compute for us cleanly.
     //
     // The solve uses the textbook normal equations:
-    //   (J^float J) delta = -J^float r
+    //   (J^T J) delta = -J^T r
     // where:
     //   r = residual vector evaluated at the current trial slip
     //   J = dr/dkappa evaluated at the current trial slip
     //
-    // We keep all vectors/matrices fixed-size (4 decision variables, 2 residuals) so the optimizer
+    // We keep all vectors/matrices fixed-size (4 decision variables, 10 residuals) so the optimizer
     // stays allocation-free and predictable on embedded targets.
     const wheel_set<float> fz_N      = state.estFz_N();
     const wheel_set<float> alpha_rad = state.alphas();
     alpha_rad.copyTo(tv_debug_data.veh_state.alpha_rad);
     fz_N.copyTo(tv_debug_data.veh_state.fz_N);
 
-    const auto residualVector = [&](const DualVec4 &kappa_dual) -> DualVec6
+    const auto residualVector = [&]<typename T>(const Vec4T<T> &kappa) -> Vec10T<T>
     {
         // Mirrored for the right-side tires inside tireForces_N. Unmirrored, the optimizer would "cancel" the fit's
         // offsets with a real left/right Fx split and the car would yaw in a straight line.
-        const wheel_set<Pair<DecimalDual<float>>> predicted_forces_N = estimation::tireForces_N(
-            fz_N, alpha_rad,
-            wheel_set<DecimalDual<float>>{ kappa_dual(0), kappa_dual(1), kappa_dual(2), kappa_dual(3) });
-        const DecimalDual<float> sum_fx_kN = predicted_forces_N.fl.x / 1000 + predicted_forces_N.fr.x / 1000 +
-                                             predicted_forces_N.rl.x / 1000 + predicted_forces_N.rr.x / 1000;
-        const DecimalDual<float> predicted_mz_Nm = state.estMz_Nm(predicted_forces_N);
+        const wheel_set<Pair<T>> predicted_forces_N =
+            estimation::tireForces_N(fz_N, alpha_rad, wheel_set<T>{ kappa(0), kappa(1), kappa(2), kappa(3) });
+        const T sum_fx_kN = predicted_forces_N.fl.x / 1000 + predicted_forces_N.fr.x / 1000 +
+                            predicted_forces_N.rl.x / 1000 + predicted_forces_N.rr.x / 1000;
+        const T predicted_mz_Nm = state.estMz_Nm(predicted_forces_N);
 
-        return DualVec6{
+        return Vec10T<T>{
             SQRT_W_FX * (sum_fx_kN - CAR_MASS_AT_CG_kg * ax_setpoint_mps2 / 1000),
             // Express both tracked quantities in kilo-units so W_FX and W_MZ have comparable meaning.
             SQRT_W_MZ * (predicted_mz_Nm / 1000 - mz_setpoint_Nm / 1000),
-            SQRT_W_R * kappa_dual[0],
-            SQRT_W_R * kappa_dual[1],
-            SQRT_W_R * kappa_dual[2],
-            SQRT_W_R * kappa_dual[3],
+            SQRT_W_R * kappa[0],
+            SQRT_W_R * kappa[1],
+            SQRT_W_R * kappa[2],
+            SQRT_W_R * kappa[3],
+            SQRT_W_DK * (kappa[0] - previous_kappa(0)),
+            SQRT_W_DK * (kappa[1] - previous_kappa(1)),
+            SQRT_W_DK * (kappa[2] - previous_kappa(2)),
+            SQRT_W_DK * (kappa[3] - previous_kappa(3)),
         };
     };
 
-    const auto costAt = [&](const Vec4 &kappa) -> float
-    {
-        const DualVec4 kappa_dual{
-            DecimalDual<float>(kappa(0)),
-            DecimalDual<float>(kappa(1)),
-            DecimalDual<float>(kappa(2)),
-            DecimalDual<float>(kappa(3)),
-        };
-        const DualVec6 residual = residualVector(kappa_dual);
-        float          cost     = 0.0f;
-        for (int i = 0; i < residual.size(); ++i)
-        {
-            const float value = static_cast<float>(autodiff::val(residual(i)));
-            cost += value * value;
-        }
-        return cost;
-    };
+    const auto costAt = [&](const Vec4 &kappa) -> float { return residualVector(kappa).squaredNorm(); };
 
-    // Solve from two starting points and keep the cheaper result:
-    //  - the previous cycle's solution (warm start): gives cycle-to-cycle continuity. With saturated / infeasible
-    //    requests the cost has several local minima, and a cold start alone can land in a different one from one
-    //    cycle to the next, which shows up as targets chattering between two values;
-    //  - zero slip (cold start): escapes a basin the warm start may have been dragged into (e.g. by a start-up
-    //    transient), which on its own used to trap every later cycle. It also bounds the effect of the warm state
-    //    carrying over between Simulink runs.
-    // On a tie the warm solution wins, so equal-cost minima do not alternate.
-    const auto solveFrom = [&](const Vec4 &start, uint32_t &iterations) -> std::pair<Vec4, float>
+    // Solved from zero slip in every cycle (cold start). The slip-change term (previous_kappa) keeps the solution close
+    // to the previous one, so it does not jump to another basin.
+    const auto solveFrom = [&](const Vec4 &start, uint32_t &iterations, uint32_t &attempts) -> std::pair<Vec4, float>
     {
         Vec4 current_kappa = start;
         for (int i = 0; i < 4; ++i)
@@ -200,16 +198,14 @@ namespace
                 DecimalDual<float>(current_kappa(3)),
             };
             // evaluate and calculate jacobian at kappa_dual
-            DualVec6 residual_at_kappa;
-            Mat64    jacobian_residual_at_kappa;
+            DualVec10 residual_at_kappa;
+            Mat104    jacobian_residual_at_kappa;
             autodiff::jacobian(
                 residualVector, autodiff::wrt(kappa_dual), autodiff::at(kappa_dual), residual_at_kappa,
                 jacobian_residual_at_kappa);
-            const Vec6 residuals_at_kappa_primal{
-                autodiff::val(residual_at_kappa(0)), autodiff::val(residual_at_kappa(1)),
-                autodiff::val(residual_at_kappa(2)), autodiff::val(residual_at_kappa(3)),
-                autodiff::val(residual_at_kappa(4)), autodiff::val(residual_at_kappa(5)),
-            };
+            Vec10 residuals_at_kappa_primal;
+            for (int i = 0; i < residuals_at_kappa_primal.size(); ++i)
+                residuals_at_kappa_primal(i) = autodiff::val(residual_at_kappa(i));
             const Mat44 normal_matrix = jacobian_residual_at_kappa.transpose() * jacobian_residual_at_kappa;
             const Vec4  rhs           = -jacobian_residual_at_kappa.transpose() * residuals_at_kappa_primal;
 
@@ -221,6 +217,7 @@ namespace
             // poorly conditioned Gauss-Newton direction and toward a shorter gradient-descent step.
             for (int attempt = 0; attempt < LM_MAX_TRIES; ++attempt)
             {
+                ++attempts;
                 Mat44 augmented_normal_matrix = normal_matrix;
                 augmented_normal_matrix.diagonal().array() += lambda;
                 const Eigen::LDLT<Mat44> ldlt(augmented_normal_matrix);
@@ -269,30 +266,24 @@ namespace
         return { best_kappa, best_cost };
     };
 
-    uint32_t cold_iterations = 0, warm_iterations = 0;
-    const auto [cold_kappa, cold_cost] = solveFrom(Vec4::Zero(), cold_iterations);
-    const auto [warm_kappa, warm_cost] = solveFrom(previous_kappa, warm_iterations);
-    const bool use_warm                = warm_cost <= cold_cost + COST_TOLERANCE;
-    const Vec4 best_kappa              = use_warm ? warm_kappa : cold_kappa;
-    previous_kappa                     = best_kappa;
+    uint32_t   iterations = 0;
+    uint32_t   attempts   = 0;
+    const Vec4 best_kappa = solveFrom(Vec4::Zero(), iterations, attempts).first;
 
-    // Residuals at the chosen slips, reported in the debug struct.
-    const DualVec6 residual_at_solution = residualVector({
-        DecimalDual<float>(best_kappa(0)),
-        DecimalDual<float>(best_kappa(1)),
-        DecimalDual<float>(best_kappa(2)),
-        DecimalDual<float>(best_kappa(3)),
-    });
-    const float    r_fx                 = autodiff::val(residual_at_solution(0));
-    const float    r_mz                 = autodiff::val(residual_at_solution(1));
-    tv_debug_data.optimizer             = {
-                    .kappas         = { best_kappa(0), best_kappa(1), best_kappa(2), best_kappa(3) },
-                    .r_fx           = r_fx,
-                    .r_mz           = r_mz,
-                    .fx_setpoint_N  = CAR_MASS_AT_CG_kg * ax_setpoint_mps2,
-                    .mz_setpoint_Nm = mz_setpoint_Nm,
-                    .fx_pred_N      = (r_fx / SQRT_W_FX + CAR_MASS_AT_CG_kg * ax_setpoint_mps2 / 1000) * 1000,
-                    .mz_pred_Nm     = (r_mz / SQRT_W_MZ + mz_setpoint_Nm / 1000) * 1000,
+    // Residuals at the chosen slips, reported in the debug struct. Evaluated before previous_kappa is updated.
+    const Vec10 residual_at_solution = residualVector(best_kappa);
+    const float r_fx                 = residual_at_solution(0);
+    const float r_mz                 = residual_at_solution(1);
+    previous_kappa                   = best_kappa;
+    tv_debug_data.optimizer          = {
+                 .kappas         = { best_kappa(0), best_kappa(1), best_kappa(2), best_kappa(3) },
+                 .r_fx           = r_fx,
+                 .r_mz           = r_mz,
+                 .fx_setpoint_N  = CAR_MASS_AT_CG_kg * ax_setpoint_mps2,
+                 .mz_setpoint_Nm = mz_setpoint_Nm,
+                 .fx_pred_N      = (r_fx / SQRT_W_FX + CAR_MASS_AT_CG_kg * ax_setpoint_mps2 / 1000) * 1000,
+                 .mz_pred_Nm     = (r_mz / SQRT_W_MZ + mz_setpoint_Nm / 1000) * 1000,
+                 .attempts       = static_cast<debug_type>(attempts),
     };
 
     return {

@@ -1,4 +1,5 @@
 #pragma once
+#include "io_math.hpp"
 #include "controls/datatypes/decimal_dual.hpp"
 #include "controls/datatypes/pair.hpp"
 #include <cmath>
@@ -66,14 +67,17 @@ template <DecimalOrDual T> struct wheel_set<Pair<T>>
      */
     void rotate(const wheel_set<float> &z_rot_rad)
     {
-        fl = { fl.x * std::cos(z_rot_rad.fl) + fl.y * std::sin(z_rot_rad.fl),
-               fl.y * std::cos(z_rot_rad.fl) - fl.x * std::sin(z_rot_rad.fl) };
-        fr = { fr.x * std::cos(z_rot_rad.fr) + fr.y * std::sin(z_rot_rad.fr),
-               fr.y * std::cos(z_rot_rad.fr) - fr.x * std::sin(z_rot_rad.fr) };
-        rl = { rl.x * std::cos(z_rot_rad.rl) + rl.y * std::sin(z_rot_rad.rl),
-               rl.y * std::cos(z_rot_rad.rl) - rl.x * std::sin(z_rot_rad.rl) };
-        rr = { rr.x * std::cos(z_rot_rad.rr) + rr.y * std::sin(z_rot_rad.rr),
-               rr.y * std::cos(z_rot_rad.rr) - rr.x * std::sin(z_rot_rad.rr) };
+        // One sin and one cos per wheel: the compiler cannot merge repeated CORDIC calls
+        const auto rotated = [](const Pair<T> &v, const float angle_rad) -> Pair<T>
+        {
+            const float s = io::math::fast::sin(angle_rad);
+            const float c = io::math::fast::cos(angle_rad);
+            return { v.x * c + v.y * s, v.y * c - v.x * s };
+        };
+        fl = rotated(fl, z_rot_rad.fl);
+        fr = rotated(fr, z_rot_rad.fr);
+        rl = rotated(rl, z_rot_rad.rl);
+        rr = rotated(rr, z_rot_rad.rr);
     }
 };
 } // namespace app::controls

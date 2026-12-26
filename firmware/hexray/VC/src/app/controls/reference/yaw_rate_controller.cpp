@@ -12,7 +12,7 @@ namespace app::controls::reference::yaw_rate
 
 // Configuration
 static constexpr app::PID::Config PID_YAW_RATE_config{
-    .Kp               = 9000.0f, // tuned on the driver_sim autocross lap (with W_R = 20 in the allocator)
+    .Kp               = 5000.0f, // tuned on the driver_sim autocross lap (with W_R = 20 in the allocator)
     .Ki               = 0.0f,
     .Kd               = 0.0f,
     .Kb               = 0.0f,
@@ -26,10 +26,10 @@ static constexpr app::PID::Config PID_YAW_RATE_config{
     .clamp_integral   = false,
     .back_calculation = false,
     .feed_forward     = false,
-    .sample_time      = 0.05f // 50 ms sample time (20 Hz)
+    .sample_time      = 0.01f // 10 ms sample time (100 Hz)
 };
 
-static constexpr float UNDERSTEER_GRADIENT_S2PM2 = -0.0e-3f; // understeer gradient, s^2/m^2
+static constexpr float UNDERSTEER_GRADIENT_S2PM2 = -1.0e-4f; // understeer gradient, s^2/m^2
 // The reference yaw rate is limited to what the tires can hold in a steady turn: |r_ref| <= mu * g / v. Without it,
 // large steer at speed asks for a yaw moment the tires cannot give. About the tire model's steady limit (1.6-1.7 g).
 // downforce * mu / (mass * vx)
