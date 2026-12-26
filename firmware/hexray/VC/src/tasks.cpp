@@ -1,3 +1,4 @@
+#include <cstring>
 #include "tasks.h"
 #include "jobs.hpp"
 #include "main.h"
@@ -39,7 +40,7 @@
 
 // Define the task with StaticTask Class
 constexpr size_t                                   TASK_COUNT = 9; // Batt Mon, Power Mon ADD
-static hw::rtos::StaticTask::StaticTaskStack<8096> Task100HzStack;
+[[gnu::section(".dtcm")]] static hw::rtos::StaticTask::StaticTaskStack<8096> Task100HzStack;
 static hw::rtos::StaticTask::StaticTaskStack<512>  Task1kHzStack;
 static hw::rtos::StaticTask::StaticTaskStack<512>  Task1HzStack;
 static hw::rtos::StaticTask::StaticTaskStack<512>  TaskImuStack;
@@ -268,6 +269,18 @@ static void VC_StartAllTasks()
     // TaskBatteryMonitoring.start();
     TaskPowerMonitoring.start();
     TaskSbgEllipse.start();
+}
+
+// From the linker script
+extern "C" uint32_t _sitcm, _eitcm, _siitcm;
+
+// Copies the controls code from flash to ITCM. Priority 101 runs it before all other global constructors, because the
+// constructors in the controls code are also in ITCM.
+[[gnu::constructor(101)]] static void copyItcm()
+{
+    memcpy(&_sitcm, &_siitcm, reinterpret_cast<uintptr_t>(&_eitcm) - reinterpret_cast<uintptr_t>(&_sitcm));
+    __DSB();
+    __ISB();
 }
 
 void tasks_preInit()
