@@ -7,6 +7,7 @@
 #include "controls/actuation/power_limit.hpp"
 #include "controls/controls_debug.h"
 #include "controls/estimation/tire_model.hpp"
+#include "controls/reference/accel_request.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -28,11 +29,13 @@ struct ControlOutputAutonomous
     const float      steering_wheel_angle_rad = 0;
 };
 
+using RegenMode = reference::accel_request::RegenMode;
+
 struct ControlsConfig
 {
-    bool                 regen_enabled = false;
-    bool                 tv_enabled    = false;
-    can_utils::DriveMode drive_mode    = can_utils::DriveMode::VANILLA;
+    RegenMode            regen_mode = RegenMode::OFF;
+    bool                 tv_enabled = false;
+    can_utils::DriveMode drive_mode = can_utils::DriveMode::VANILLA;
 };
 
 /**
