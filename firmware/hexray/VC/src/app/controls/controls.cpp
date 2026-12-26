@@ -26,7 +26,7 @@ ControlOutput update(const VehicleState &state, const ControlsConfig &config)
     //------------------------------------- REFERENCE ----------------------------------------//
 
     const reference::accel_request::AccelRequest accel_request =
-        reference::accel_request::compute(state.apps, state.brake, state.vx_mps, config.regen_enabled);
+        reference::accel_request::compute(state.apps, state.brake, state.vx_mps, config.regen_mode);
 
     // Direct yaw rate control: corrective yaw moment
     const float mz_setpoint_Nm = reference::yaw_rate::computeYawMoment(
@@ -125,7 +125,7 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     // torque against them, and their integrators would wind up and push again when the brake is released. While the
     // driver brakes, hold the integrators at zero and do not allow a net positive torque.
     const bool braking = state.brake > BRAKE_ACTIVE_THRESHOLD;
-    if (braking && not config.regen_enabled)
+    if (braking && config.regen_mode == RegenMode::OFF)
     {
         actuation::speed_controller::reset();
     }
@@ -205,6 +205,7 @@ extern "C" void update_matlab(
     const double  wheel_omega_radps[4],
     const double  discharge_limit_W,
     const double  charge_limit_W,
+    const int32_t regen_mode,
     const int32_t drive_mode,
     double        torque_request_Nm[4],
     tv_debug     *debug)
@@ -235,9 +236,9 @@ extern "C" void update_matlab(
     const VehicleState state = estimation::state_estimator::estimate(meas);
 
     const ControlsConfig config = {
-        .regen_enabled = false,
-        .tv_enabled    = true,
-        .drive_mode    = static_cast<app::can_utils::DriveMode>(drive_mode),
+        .regen_mode = static_cast<RegenMode>(regen_mode),
+        .tv_enabled = true,
+        .drive_mode = static_cast<app::can_utils::DriveMode>(drive_mode),
     };
 
     // High level controller and optimizer: slip ratio setpoints and torque limits

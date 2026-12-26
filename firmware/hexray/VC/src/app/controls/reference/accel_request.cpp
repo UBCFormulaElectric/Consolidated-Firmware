@@ -14,13 +14,8 @@ float brakeDerateFactor(const float brake)
         (BRAKE_NO_DRIVE_THRESHOLD - brake) / (BRAKE_NO_DRIVE_THRESHOLD - BRAKE_ACTIVE_THRESHOLD), 0.0f, 1.0f);
 }
 
-AccelRequest compute(float apps, float brake, float vx_mps, bool regen_enabled)
+namespace
 {
-    const float vx_kmh              = MPS_TO_KMH(vx_mps);
-    float       accel_request       = apps; // no dead zone here: the FSM already has one at the pedal sensor
-    const float regen_derate_factor = std::clamp((vx_kmh - MIN_SPEED_REGEN_kmh) / MIN_SPEED_REGEN_kmh, 0.0f, 1.0f);
-    const float brake_derate_factor = brakeDerateFactor(brake);
-
     /**
      * With Regen enabled, we remap the acceleration pedal to enable one pedal driving:
      *
@@ -51,38 +46,64 @@ AccelRequest compute(float apps, float brake, float vx_mps, bool regen_enabled)
      *
      * AKA the first 20% will regen, the next 10% is a deadzone, the last 70% is positive acceleration
      */
-
-    if (regen_enabled)
+    float onePedalRegen(const float apps, const float regen_derate_factor)
     {
-        float apps_remap = apps - REGEN_PEDAL_REGION;
+        const float apps_remap = apps - REGEN_PEDAL_REGION;
 
-        if (apps_remap < 0)
+        if (apps_remap < 0.0f)
         {
-            /**
-             * Regen derating based on speed is rules required. We must not produce significant and
-             * intentional regen torque below 5 kmh. Now in the cases like traction control, the
-             * motor may still produce a negative torque to reduce wheelspin below 5 kmh but this in
-             * theory is fine
-             *
-             * TODO: is it actually fine also reference the actual rule for this
-             *
-             * Thus we perform a linear derate from 10 kmh to 5 kmh, so at 5 kmh and below we do not
-             * produce any intentional regen torque
-             *
-             * When driving the car, this would feel like a deadzone for the first 30% of pedal travel,
-             * and then the last 70% would produce a positive torque
-             */
+            return (apps_remap / REGEN_PEDAL_REGION) * regen_derate_factor;
+        }
+        if (apps_remap < PEDAL_DEADZONE)
+        {
+            return 0.0f;
+        }
+        return (apps_remap - PEDAL_DEADZONE) / (1.0f - PEDAL_DEADZONE - REGEN_PEDAL_REGION);
+    }
 
-            accel_request = (apps_remap / REGEN_PEDAL_REGION) * regen_derate_factor;
-        }
-        else if (apps_remap < PEDAL_DEADZONE)
-        {
-            accel_request = 0;
-        }
-        else
-        {
-            accel_request = (apps_remap - PEDAL_DEADZONE) / (1.0f - PEDAL_DEADZONE - REGEN_PEDAL_REGION);
-        }
+    // One pedal request from both pedals, -1..1. Positive: drive, as without regen. Negative: regen in proportion
+    // to the brake pedal. The request does not include the force of the mechanical brakes.
+    float blendedRegen(const float apps, const float brake, const float regen_derate_factor)
+    {
+        const float pedal = apps - brake;
+        return pedal < 0.0f ? pedal * regen_derate_factor : pedal;
+    }
+} // namespace
+
+AccelRequest compute(float apps, float brake, float vx_mps, RegenMode regen_mode)
+{
+    const float vx_kmh = MPS_TO_KMH(vx_mps);
+
+    /**
+     * Regen derating based on speed is rules required. We must not produce significant and
+     * intentional regen torque below 5 kmh. Now in the cases like traction control, the
+     * motor may still produce a negative torque to reduce wheelspin below 5 kmh but this in
+     * theory is fine
+     *
+     * TODO: is it actually fine also reference the actual rule for this
+     *
+     * Thus we perform a linear derate from 10 kmh to 5 kmh, so at 5 kmh and below we do not
+     * produce any intentional regen torque
+     *
+     * When driving the car, this would feel like a deadzone for the first 30% of pedal travel,
+     * and then the last 70% would produce a positive torque
+     */
+    const float regen_derate_factor = std::clamp((vx_kmh - MIN_SPEED_REGEN_kmh) / MIN_SPEED_REGEN_kmh, 0.0f, 1.0f);
+    const float brake_derate_factor = brakeDerateFactor(brake);
+
+    float accel_request = 0.0f;
+    switch (regen_mode)
+    {
+        case RegenMode::ONE_PEDAL:
+            accel_request = onePedalRegen(apps, regen_derate_factor);
+            break;
+        case RegenMode::BLENDED:
+            accel_request = blendedRegen(apps, brake, regen_derate_factor);
+            break;
+        case RegenMode::OFF:
+        default:
+            accel_request = apps; // no dead zone here: the FSM already has one at the pedal sensor
+            break;
     }
 
     // Without a drive request, an axle must not get a net positive torque: the yaw moment, sensor noise or an error of
