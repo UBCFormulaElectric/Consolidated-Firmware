@@ -118,7 +118,6 @@ ELSEIF ("${TARGET}" STREQUAL "test")
             NAME matplotlibcpp
             GITHUB_REPOSITORY lava/matplotlib-cpp
             GIT_TAG ef0383f1315d32e0156335e10b82e90b334f6d9f
-            GIT_SHALLOW TRUE
             DOWNLOAD_ONLY TRUE
     )
 ENDIF ()
