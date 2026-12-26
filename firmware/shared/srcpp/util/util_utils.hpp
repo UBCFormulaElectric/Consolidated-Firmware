@@ -147,3 +147,11 @@ static inline int IS_DEBUGGER_PRESENT(void)
 #error "TARGET_EMBEDDED or TARGET_TEST must be defined"
 #endif
 #undef ERROR
+
+#if defined(TARGET_EMBEDDED) && defined(STM32H733xx)
+#define ITCM __attribute__((section(".itcm")))
+#define DTCM __attribute__((section(".dtcm")))
+#else
+#define ITCM
+#define DTCM
+#endif

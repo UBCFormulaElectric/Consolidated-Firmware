@@ -260,6 +260,7 @@ function(stm32h733xx_cube_library
             "${SHARED_LIB_INCLUDE_DIR_CPP}/lib_terminate.cpp"
             "${SHARED_LIB_INCLUDE_DIR_CPP}/lib_freeRtosConfigs.cpp"
             "${SHARED_LIB_INCLUDE_DIR_CPP}/lib_freertosProfiling.cpp"
+            "${SHARED_LIB_INCLUDE_DIR_CPP}/lib_tcm_h7.cpp"
     )
 
     # ioc generation
