@@ -59,9 +59,15 @@ inline constexpr float CM_TO_M    = 0.01f;
 }
 
 // Convert RPM to radians per second
-[[nodiscard]] inline constexpr float RPM_TO_RADS(const float rpm)
+[[nodiscard]] inline constexpr float RPM_TO_RADPS(const float rpm)
 {
     return rpm * M_PI_F / 30.0f;
+}
+
+// Convert radians per second to RPM
+[[nodiscard]] inline constexpr float RADPS_TO_RPM(const float radps)
+{
+    return radps * 30.0f / M_PI_F;
 }
 
 // =============================================================================
@@ -90,7 +96,7 @@ inline constexpr float GEAR_RATIO        = 14.3f; // Verified by Noah
 // Convert motor RPM to wheel angular velocity (rad/s), through the gearbox
 [[nodiscard]] inline constexpr float MOTOR_RPM_TO_WHEEL_RADPS(const float motor_rpm)
 {
-    return RPM_TO_RADS(motor_rpm) / GEAR_RATIO;
+    return RPM_TO_RADPS(motor_rpm) / GEAR_RATIO;
 }
 
 // Convert wheel angular velocity (rad/s) to motor RPM, through the gearbox
