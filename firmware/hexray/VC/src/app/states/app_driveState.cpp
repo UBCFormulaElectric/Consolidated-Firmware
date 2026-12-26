@@ -10,6 +10,7 @@
 
 #include "controls/params.hpp"
 #include "controls/torque_limits.hpp"
+#include "controls/controls.hpp"
 #include "util_units.hpp"
 
 #include "io_log.hpp"
@@ -90,7 +91,13 @@ static void driveStateRunOnTick100Hz()
         return;
     }
 
-    // TODO: add driving algorithm handling here
+    // TODO: add driving algorithm handling here. proper handling will be added after.
+    if (app::can_rx::CRIT_TorqueVectoringSwitch_get() == app::can_utils::SwitchState::ON)
+    {
+        controls::optimalControlLoop(); // good luck :)
+        return;                         // early return so we dont accidentally override with equal torque right after
+    }
+
     const float pedal_torque_request = apps_percentage * MAX_TORQUE_REQUEST_Nm / 100.0f;
 
     // inverters expect smoother signal

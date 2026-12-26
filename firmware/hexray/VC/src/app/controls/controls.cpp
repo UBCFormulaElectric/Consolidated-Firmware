@@ -1,3 +1,11 @@
+#ifdef TARGET_EMBEDDED
+#include "app_canRx.hpp"
+#include "app_imu.hpp"
+#include "app_sbgEllipse.hpp"
+#include "app_inverter.hpp"
+#include "util_units.hpp"
+#endif
+
 #include "controls/controls.hpp"
 #include "controls/torque_limits.hpp"
 #include "controls/controls_matlab.h" // this is just for matlab interface syncing
@@ -165,6 +173,14 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
         state.charge_limit_W);
 }
 
+#ifdef TARGET_EMBEDDED
+// Brake pedal: average of the front (FSM) and rear (RSM) line-pressure percentages, 0..100 %
+float brakePedalPercentage()
+{
+    return 0.5f * (app::can_rx::FSM_FrontBrakePedalPercentage_get() + app::can_rx::RSM_RearBrakePedalPercentage_get());
+}
+
+#endif // TARGET_EMBEDDED
 } // namespace app::controls
 
 // Simulink (MATLAB C Function block) interface only; never called on the car.
@@ -253,5 +269,55 @@ extern "C" void update_matlab(
 
     toArray(motor_torque_Nm, torque_request_Nm);
     *debug = tv_debug_data;
+}
+#else
+
+void app::controls::optimalControlLoop()
+{
+    using namespace app::controls;
+    using params::GRAVITY;
+
+    // Units: the VC IMU gives g and deg/s, the inverters motor rpm, the FSM steering wheel degrees and pedals in %.
+    // The controller works in SI units, wheel (not motor) speeds and 0..1 pedals, in ISO 8855 axes (x forward, y left,
+    // z up). The SBG Ellipse body frame is x forward, y right, z down, so its v_y changes sign.
+    // TODO: VC IMU and steering sensor axes/signs against ISO 8855 (positive yaw rate, a_y and steer = to the left).
+    // TODO (fallback, planned): an IMU read error gives 0 here.
+    const estimation::Measurements meas = {
+        .ax_mps2 = app::imu::getAccelX().value_or(0.0f) * GRAVITY,
+        .ay_mps2 = app::imu::getAccelY().value_or(0.0f) * GRAVITY,
+        .r_radps = DEG_TO_RAD(app::imu::getGyroZ().value_or(0.0f)),
+        .wheel_omega_radps =
+            wheel_set<float>{
+                .fl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFL_ActualVelocity_get())),
+                .fr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFR_ActualVelocity_get())),
+                .rl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRL_ActualVelocity_get())),
+                .rr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRR_ActualVelocity_get())),
+            },
+        .steering_wheel_angle_rad = DEG_TO_RAD(app::can_rx::FSM_SteeringAngle_get()),
+        .apps                     = app::can_rx::FSM_PappsMappedPedalPercentage_get() / 100.0f,
+        .brake                    = brakePedalPercentage() / 100.0f,
+        .gps_vx_mps               = app::sbgEllipse::bodyVelX(),
+        .gps_vy_mps               = -app::sbgEllipse::bodyVelY(),
+        .sbg_ekf_status           = app::sbgEllipse::getEkfSolutionMode(),
+        .charge_limit_W           = static_cast<float>(app::can_rx::BMS_ChargePowerLimit_get()),
+        .discharge_limit_W        = static_cast<float>(app::can_rx::BMS_DischargePowerLimit_get()),
+    };
+    const VehicleState state = estimation::state_estimator::estimate(meas);
+
+    const ControlsConfig config = {
+        .regen_mode = app::can_rx::CRIT_RegenSwitch_get() == app::can_utils::SwitchState::ON ? RegenMode::ONE_PEDAL
+                                                                                              : RegenMode::OFF,
+        .tv_enabled = app::can_rx::CRIT_TorqueVectoringSwitch_get() == app::can_utils::SwitchState::ON,
+        .drive_mode = app::can_utils::DriveMode::TRACK,
+    };
+
+    // High level controller and optimizer: slip ratio setpoints and torque limits
+    const ControlOutput control = update(state, config);
+
+    // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
+    // inverters report on the car).
+    const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
+
+    app::inverter::send_torque(motor_torque_Nm.fl, motor_torque_Nm.fr, motor_torque_Nm.rl, motor_torque_Nm.rr);
 }
 #endif // TARGET_EMBEDDED
