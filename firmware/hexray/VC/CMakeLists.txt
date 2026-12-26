@@ -230,11 +230,14 @@ elseif ("${TARGET}" STREQUAL "test")
     target_compile_definitions("hexray_VC_test" PRIVATE STM32H733xx)
 
     # Controls MATLAB Simulation
+    set(TV_CAN_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/app")
+    add_custom_target("hexray_VC_can_utils_header" DEPENDS "${TV_CAN_INCLUDE_DIR}/app_canUtils.hpp")
+
     file(GLOB_RECURSE TV_SRCS CONFIGURE_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/controls/*.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/app/controls/*.cpp"
             "${SHARED_APP_INCLUDE_DIR_CPP}/app_pid.cpp"
     )
-    
+
     # SIMULINK SHARED LIBRARY: cmake --build build_fw_test --target tv_controls_sim
     set(TV_SIM_OUTPUT_DIR "${CMAKE_BINARY_DIR}/controls_sim")
     add_library("tv_controls_sim" SHARED EXCLUDE_FROM_ALL ${TV_SRCS})
@@ -249,14 +252,14 @@ elseif ("${TARGET}" STREQUAL "test")
             # macOS: record the absolute path as the install name, so the MEX file finds the .dylib without an rpath
             INSTALL_NAME_DIR "${TV_SIM_OUTPUT_DIR}"
             BUILD_WITH_INSTALL_NAME_DIR ON)
-    
+
     # Put it all together
     target_include_directories("tv_controls_sim" PRIVATE "${INCLUDE_DIRS}" "${TV_CAN_INCLUDE_DIR}")
     target_link_libraries("tv_controls_sim" PRIVATE "autodiff_interface" "eigen_interface" "m")
     add_dependencies("tv_controls_sim" "hexray_VC_can_utils_header")
     target_compile_options("tv_controls_sim" PRIVATE -O2)
     target_compile_definitions("tv_controls_sim" PRIVATE EIGEN_NO_DEBUG)
-    
+
     if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         if (WIN32)
             # Link libgcc, libstdc++ and winpthread into the DLL, so it does not need the MinGW DLLs on the PATH
@@ -265,12 +268,6 @@ elseif ("${TARGET}" STREQUAL "test")
             target_link_options("tv_controls_sim" PRIVATE -static-libgcc -static-libstdc++)
         endif ()
     endif ()
-
-
-    # MATLAB STATIC LIBRARY
-    set(TV_ARCHIVE_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}")
-    set(TV_CAN_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/app")
-    add_custom_target("hexray_VC_can_utils_header" DEPENDS "${TV_CAN_INCLUDE_DIR}/app_canUtils.hpp")
 
 
     # MATPLOTLIB TESTING (only when matplotlib-cpp could be configured, see cmake/matplotlib.cmake)
