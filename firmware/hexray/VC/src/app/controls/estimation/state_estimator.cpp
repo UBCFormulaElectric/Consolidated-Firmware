@@ -281,15 +281,15 @@ namespace state_estimator
         u(U_AY)       = meas.ay_mps2;
 
         vehicle_state = {
-            .r_radps              = meas.r_radps,
-            .ax_mps2              = meas.ax_mps2,
-            .ay_mps2              = meas.ay_mps2,
-            .apps                 = meas.apps,
-            .brake                = meas.brake,
-            .charge_limit_W       = meas.charge_limit_W,
-            .discharge_limit_W    = meas.discharge_limit_W,
-            .wheel_angle_rad      = app::controls::estimation::steering::wheelSteerAngles(meas.steering_wheel_angle_rad),
-            .wheel_omega_radps    = meas.wheel_omega_radps,
+            .r_radps           = meas.r_radps,
+            .ax_mps2           = meas.ax_mps2,
+            .ay_mps2           = meas.ay_mps2,
+            .apps              = meas.apps,
+            .brake             = meas.brake,
+            .charge_limit_W    = meas.charge_limit_W,
+            .discharge_limit_W = meas.discharge_limit_W,
+            .wheel_angle_rad   = app::controls::estimation::steering::wheelSteerAngles(meas.steering_wheel_angle_rad),
+            .wheel_omega_radps = meas.wheel_omega_radps,
             .prev_motor_torque_Nm = meas.motor_torque_request_Nm,
         };
 

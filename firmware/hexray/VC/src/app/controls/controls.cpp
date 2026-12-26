@@ -152,8 +152,8 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     }
 
     // If mechanical brakes drive wheelspeeds below their setpoints, the controller will drive a positive torque to
-    // counteract the mechanical brakes, which is unintended behaviour. If brakes actuated, we reset the speed controllers
-    // so we do not apply this unintentional torque.
+    // counteract the mechanical brakes, which is unintended behaviour. If brakes actuated, we reset the speed
+    // controllers so we do not apply this unintentional torque.
     const bool braking = state.brake > BRAKE_ACTIVE_THRESHOLD;
     if (braking && config.regen_mode == RegenMode::OFF)
     {
@@ -320,7 +320,7 @@ void optimalControlLoop()
 
     const ControlsConfig config = {
         .regen_mode = app::can_rx::CRIT_RegenSwitch_get() == app::can_utils::SwitchState::ON ? RegenMode::ONE_PEDAL
-                                                                                              : RegenMode::OFF,
+                                                                                             : RegenMode::OFF,
         .tv_enabled = app::can_rx::CRIT_TorqueVectoringSwitch_get() == app::can_utils::SwitchState::ON,
         .drive_mode = app::can_utils::DriveMode::TRACK,
     };

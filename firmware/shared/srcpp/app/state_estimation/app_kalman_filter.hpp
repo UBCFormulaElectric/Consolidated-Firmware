@@ -256,10 +256,10 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
     // change the covariance based off of some state (aka noise covariance gain scheduling)
     template <std::size_t M> struct UpdateStep
     {
-        using MeasNoiseFunction = M_M<M> (*)();
+        using MeasNoiseFunction                = M_M<M> (*)();
         static constexpr std::size_t       dim = M;
         std::array<MeasurementFunction, M> h; // measurement functions for this update step
-        MeasNoiseFunction                             R = nullptr; // measurement noise covariance
+        MeasNoiseFunction                  R                     = nullptr; // measurement noise covariance
         T                                  innovation_gate_thres = 0;
     };
 

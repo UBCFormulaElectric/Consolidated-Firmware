@@ -107,11 +107,11 @@ namespace
     //     return { .fl = 0.0f, .fr = 0.0f, .rl = 0.0f, .rr = 0.0f };
     // }
 
-    const OptimizerWeights &weights        = getOptimizerWeights(config.drive_mode);
-    const float             SQRT_W_FX      = weights.sqrt_w_fx;
-    const float             SQRT_W_MZ      = weights.sqrt_w_mz;
-    const float             SQRT_W_R       = weights.sqrt_w_r;
-    static const float      SQRT_W_DK      = std::sqrt(W_DK);
+    const OptimizerWeights &weights   = getOptimizerWeights(config.drive_mode);
+    const float             SQRT_W_FX = weights.sqrt_w_fx;
+    const float             SQRT_W_MZ = weights.sqrt_w_mz;
+    const float             SQRT_W_R  = weights.sqrt_w_r;
+    static const float      SQRT_W_DK = std::sqrt(W_DK);
 
     // const wheel_set<float> blended_des_f_x{
     //     .fl = low_speed_blend * des_f_x.fl,

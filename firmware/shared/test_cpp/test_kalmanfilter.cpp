@@ -612,7 +612,7 @@ TEST(ExtendedKalmanFilterTest, GainScheduledMeasurementNoiseUsesUpdatedValue)
     const EkfU3 u  = EkfU3::Zero();
     const auto  f  = create_velocity_state_functions();
 
-    static EkfN2 scheduled_R = 0.04f * EkfN2::Identity();
+    static EkfN2 scheduled_R    = 0.04f * EkfN2::Identity();
     const auto   scheduled_R_fn = []() -> EkfN2 { return scheduled_R; };
     const auto   fixed_new_R_fn = []() -> EkfN2 { return 5.0f * EkfN2::Identity(); };
 
