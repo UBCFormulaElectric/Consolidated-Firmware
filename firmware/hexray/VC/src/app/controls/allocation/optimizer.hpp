@@ -9,8 +9,10 @@
  * optimization.
  *
  * Minimizes a weighted cost function over per-wheel slip ratios:
- *   J(kappa) = W_FX * sum(Fx_i(kappa_i) - des_fx_i)^2
- *            + W_MZ * (Mz(kappa) - des_Mz)^2
+ *   J(kappa) = W_FX * (sum_i Fx_i(kappa_i) - m * ax_setpoint)^2
+ *            + W_MZ * (Mz(kappa) - mz_setpoint)^2
+ *            + W_R  * sum_i kappa_i^2
+ * (forces in kN and moments in kNm inside the solver)
  *
  * Outputs per-wheel optimal slip ratios using the caller-provided per-wheel tire models.
  */

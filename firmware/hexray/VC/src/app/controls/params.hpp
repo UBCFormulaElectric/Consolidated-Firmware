@@ -62,7 +62,10 @@ inline constexpr float CAR_WEIGHT_N = CAR_MASS_AT_CG_kg * GRAVITY;
 // TODO: Verify all of these
 // Power Limits
 inline constexpr float RULES_BASED_POWER_LIMIT_kW = 80.0f; // FSAE maximum allowed power
-                                                           // TODO: Verify if per motor or entire accumulator
+// Pack DC power -> motor shaft power (inverter x motor), the same value for drive and regen. The BMS power limits are
+// electrical (at the pack); the power limit converts the motor (mechanical) power with it.
+// TODO: measure, or use the motor map losses (the real value changes with speed and torque).
+inline constexpr float DRIVETRAIN_EFFICIENCY = 0.90f;
 
 // Thermal Limits
 inline constexpr float MOTOR_TEMP_CUTOFF_C = 90.0f; // Motor temperature cutoff
@@ -77,8 +80,12 @@ inline constexpr float MAX_BATTERY_TEMP_C = 45.0f; // TODO: Verify this is curre
 inline constexpr float MIN_SPEED_REGEN_kmh = 5.0f;
 inline constexpr float REGEN_PEDAL_REGION  = 0.2f;
 inline constexpr float PEDAL_DEADZONE      = 0.1f;
-// Brake pedal (0..1) above which the driver is braking: no drive request and no net positive motor torque
-inline constexpr float BRAKE_ACTIVE_THRESHOLD = 0.05f;
+// Drive request (0..1, after the pedal map) up to which the net positive torque on each axle goes up linearly from 0
+inline constexpr float LOW_PEDAL_DERATE_RANGE = 0.02f;
+// Brake pedal (0..1) above which the driver is braking. From this pedal to BRAKE_NO_DRIVE_THRESHOLD, the drive request
+// and the net positive torque on each axle go down linearly to 0 (no step in drive torque when the brake is applied).
+inline constexpr float BRAKE_ACTIVE_THRESHOLD   = 0.05f;
+inline constexpr float BRAKE_NO_DRIVE_THRESHOLD = 0.15f;
 
 // =============================================================================
 // WHEEL AND STEERING PARAMETERS

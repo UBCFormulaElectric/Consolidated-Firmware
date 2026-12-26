@@ -14,25 +14,24 @@ static void plot_combined_fx()
     constexpr int   n_points = 301; // includes endpoints
     constexpr float fz_N     = 700.0f;
 
-    std::vector<double> kappas;
+    std::vector<float> kappas;
     kappas.reserve(n_points);
     for (int i = 0; i < n_points; ++i)
     {
-        constexpr double kappa_max = 0.6f;
-        constexpr double kappa_min = -0.6f;
-        const double     t         = static_cast<float>(i) / static_cast<float>(n_points - 1);
-        const double     kappa     = kappa_min + t * (kappa_max - kappa_min);
+        constexpr float kappa_max = 0.6f;
+        constexpr float kappa_min = -0.6f;
+        const float     t         = static_cast<float>(i) / static_cast<float>(n_points - 1);
+        const float     kappa     = kappa_min + t * (kappa_max - kappa_min);
         kappas.push_back(kappa);
     }
 
     for (const float alpha_rad : { 0.15f, 0.125f, 0.1f, 0.075f, 0.05f, 0.025f, 0.0f })
     {
-        std::vector<double> fxs;
+        std::vector<float> fxs;
         fxs.reserve(kappas.size());
-        for (const double kappa : kappas)
+        for (const float kappa : kappas)
         {
-            fxs.push_back(static_cast<double>(app::controls::estimation::tire_model.computeCombinedFx_N<float>(
-                fz_N, alpha_rad, static_cast<float>(kappa))));
+            fxs.push_back(app::controls::estimation::tire_model.computeCombinedFx_N<float>(fz_N, alpha_rad, kappa));
         }
         std::stringstream ss;
         ss << "\\alpha = " << std::setprecision(2) << alpha_rad;
@@ -63,14 +62,13 @@ static void plot_combined_fy()
         alphas.push_back(alpha);
     }
 
-    for (const double kappa : { 0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.0 })
+    for (const float kappa : { 0.3f, 0.25f, 0.2f, 0.15f, 0.1f, 0.05f, 0.0f })
     {
-        std::vector<double> fys;
+        std::vector<float> fys;
         fys.reserve(alphas.size());
         for (const float alpha : alphas)
         {
-            fys.push_back(static_cast<double>(app::controls::estimation::tire_model.computeCombinedFy_N<float>(
-                fz_N, alpha, static_cast<float>(kappa))));
+            fys.push_back(app::controls::estimation::tire_model.computeCombinedFy_N<float>(fz_N, alpha, kappa));
         }
         std::stringstream ss;
         ss << "\\kappa = " << std::setprecision(2) << kappa;

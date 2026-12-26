@@ -14,14 +14,15 @@ namespace app::controls
 {
 struct ControlOutput
 {
-    wheel_set<float> kappas; // slip ratio setpoints
+    wheel_set<float> kappa_setpoints; // slip ratio setpoints (targets), not the measured wheel slip
     wheel_set<float> torque_max_Nm;
     wheel_set<float> torque_min_Nm;
+    float            drive_factor = 1.0f; // 0..1, fraction of the net positive axle torque that is permitted
 };
 
 struct ControlOutputAutonomous
 {
-    wheel_set<float> kappas;
+    wheel_set<float> kappa_setpoints;
     wheel_set<float> torque_max_Nm;
     wheel_set<float> torque_min_Nm;
     const float      steering_wheel_angle_rad = 0;
@@ -51,8 +52,9 @@ ControlOutputAutonomous updateAutonomous(const VehicleState &state, const Contro
 /**
  * Given the slip ratio setpoints, computes the motor speed setpoints that achieve them at the current vehicle speed
  * and runs the per-wheel speed controller (with the tire force feedforward) to track them, then applies the battery
- * power limits. The speed controllers are reset while the car is stopped. While the driver brakes, the net motor
- * torque is limited to 0 or less.
+ * power limits. The speed controllers are reset while the car is stopped. The net positive torque on each axle is 0
+ * without a drive request and goes up linearly until LOW_PEDAL_DERATE_RANGE. While the driver brakes, it goes down
+ * linearly to 0 between BRAKE_ACTIVE_THRESHOLD and BRAKE_NO_DRIVE_THRESHOLD.
  * @param control slip ratio setpoints (kappa = (wheel_speed - wheel_ground_speed) / wheel_ground_speed) and per-wheel
  * torque limits in Nm, from update()
  * @param state current vehicle state: estimated v_x / v_y in m/s and yaw rate (wheel speeds over ground, slip angles),

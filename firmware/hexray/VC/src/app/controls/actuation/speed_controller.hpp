@@ -21,6 +21,7 @@ inline constexpr float STOPPED_SPEED_mps = 0.05f;
  * @param radial_deflection_m the vertical compression of a tire under vehicle load, measured as difference between
  * unloaded and loaded height
  * @param my_Nm the calculated rolling resistance moment from tire model in Nm
+ * @param alpha_rad tire slip angle in rad, used to lower the speed loop gain when the tire saturates laterally
  *
  * @param torque_max_Nm / torque_min_Nm  max and min motor torque limits in Nm
  *
@@ -33,6 +34,7 @@ inline constexpr float STOPPED_SPEED_mps = 0.05f;
     const wheel_set<float> &fx_N,
     const wheel_set<float> &radial_deflection_m,
     const wheel_set<float> &my_Nm,
+    const wheel_set<float> &alpha_rad,
     const wheel_set<float> &torque_max_Nm,
     const wheel_set<float> &torque_min_Nm);
 

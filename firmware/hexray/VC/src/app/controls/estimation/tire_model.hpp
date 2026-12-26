@@ -10,7 +10,7 @@ namespace app::controls::estimation
 class TireModel
 {
   public:
-    // note that these only exist for float, double, dual
+    // note that these only exist for float and dual
     template <DecimalOrDual T> [[nodiscard]] T computeCombinedFx_N(float fz_N, float alpha_rad, const T &kappa) const;
     template <DecimalOrDual T> [[nodiscard]] T computeCombinedFy_N(float fz_N, float alpha_rad, const T &kappa) const;
 
@@ -290,8 +290,8 @@ class TireModel
     static constexpr float ROLLING_RESISTANCE_FADE_SPEED_mps = 0.11f;
     //-------------------------------------------------------------------- Class Helpers
     //----------------------------------------------------------------------//
-    [[nodiscard]] float normalizedLoadDelta(float normal_load_N) const;
-    [[nodiscard]] float referenceNormalLoad_N() const;
+    [[nodiscard]] float           normalizedLoadDelta(float normal_load_N) const;
+    [[nodiscard]] constexpr float referenceNormalLoad_N() const;
     // Reduced MF 6.2 assumptions in this implementation:
     // gamma = 0, dpi = 0, zeta_0..zeta_4 = 1, and the scaling factors below come from the fixed Hoosier fit row.
     //-------------------------------------------------------------------- Pure Pacejka MF 6.2 Helpers
