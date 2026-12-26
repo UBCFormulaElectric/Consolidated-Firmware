@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include "app_imu.hpp"
 #include "app_canAlerts.hpp"
 #include "app_canTx.hpp"
@@ -32,8 +33,8 @@ namespace
     // Hard coded values taken from manually sampling
     // These are dummy values for now. In future, sample during boot
     // TODO: sample when VC on car
-    constexpr float mean_x_reading = -0.05f;
-    constexpr float mean_y_reading = 0.0f;
+    constexpr float mean_x_reading = 0.03f;
+    constexpr float mean_y_reading = 0.01f;
     constexpr float mean_z_reading = 0.99f;
 
     constexpr float x_bias     = 0.05f;
@@ -46,18 +47,17 @@ namespace
     // TODO: Ratio needs to be found during driving
     constexpr float xy_ratio = 0.0f; // mean y/x when moving straight
 
-    ImuReorient reorient = ImuReorient(
-        x_bias,
-        y_bias,
-        z_bias,
-        roll_bias,
-        pitch_bias,
-        yaw_bias,
-        mean_x_reading,
-        mean_y_reading,
-        mean_z_reading,
-        xy_ratio);
+    std::optional<ImuReorient> reorient{ std::in_place,  x_bias,         y_bias,   z_bias,
+                                         roll_bias,      pitch_bias,     yaw_bias, mean_x_reading,
+                                         mean_y_reading, mean_z_reading, xy_ratio };
 } // namespace
+
+#ifndef TARGET_EMBEDDED
+void setReorient(const ImuReorient &reorient_in)
+{
+    reorient.emplace(reorient_in);
+}
+#endif
 
 void broadcast()
 {
@@ -65,14 +65,14 @@ void broadcast()
         IMU1.getAccelX(), IMU1.getAccelY(), IMU1.getAccelZ(), IMU1.getGyroX(), IMU1.getGyroY(), IMU1.getGyroZ(),
     };
 
-    const ImuReadings out = apply(reorient, raw);
+    imu_results = apply(*reorient, raw);
 
-    can_tx::VC_Imu1AccelX_set(out.accelX.value_or(0.0f));
-    can_tx::VC_Imu1AccelY_set(out.accelY.value_or(0.0f));
-    can_tx::VC_Imu1AccelZ_set(out.accelZ.value_or(0.0f));
-    can_tx::VC_Imu1GyroX_set(out.gyroX.value_or(0.0f));
-    can_tx::VC_Imu1GyroY_set(out.gyroY.value_or(0.0f));
-    can_tx::VC_Imu1GyroZ_set(out.gyroZ.value_or(0.0f));
+    can_tx::VC_Imu1AccelX_set(imu_results.accelX.value_or(0.0f));
+    can_tx::VC_Imu1AccelY_set(imu_results.accelY.value_or(0.0f));
+    can_tx::VC_Imu1AccelZ_set(imu_results.accelZ.value_or(0.0f));
+    can_tx::VC_Imu1GyroX_set(imu_results.gyroX.value_or(0.0f));
+    can_tx::VC_Imu1GyroY_set(imu_results.gyroY.value_or(0.0f));
+    can_tx::VC_Imu1GyroZ_set(imu_results.gyroZ.value_or(0.0f));
 }
 
 result<float> getAccelX()
