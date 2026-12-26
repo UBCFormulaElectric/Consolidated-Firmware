@@ -72,6 +72,8 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
 void optimalControlLoop();
 
 float brakePedalPercentage();
+
+void broadcastDebug();
 #endif // TARGET_EMBEDDED
 
 } // namespace app::controls

@@ -33,9 +33,10 @@ typedef struct
 typedef struct
 {
     // Only quantities the controller computes itself; raw Simulink inputs are already loggable there.
-    debug_type beta_rad;     // body sideslip angle
-    debug_type alpha_rad[4]; // tire slip angles
-    debug_type fz_N[4];      // estimated normal loads
+    debug_type beta_rad;          // body sideslip angle
+    debug_type alpha_rad[4];      // tire slip angles
+    debug_type fz_N[4];           // estimated normal loads
+    debug_type kappa_measured[4]; // measured wheel slip ratios (motor speeds vs estimated v_x in the tire frame)
 } veh_state_info;
 
 typedef struct
