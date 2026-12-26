@@ -36,4 +36,6 @@ namespace app::controls::reference::yaw_rate
  */
 [[nodiscard]] float computeYawMoment(const float r_radps, const float wheel_angle_rad, const float vx_mps);
 
+void reset();
+
 } // namespace app::controls::reference::yaw_rate

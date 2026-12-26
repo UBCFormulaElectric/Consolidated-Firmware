@@ -30,6 +30,67 @@ namespace app::controls
 using namespace params;
 using namespace torque_limits;
 
+namespace
+{
+    wheel_set<float> last_motor_torque_Nm{}; // for the estimator's wheel speed noise
+#ifndef TARGET_EMBEDDED
+    uint32_t      tick = 0;
+    ControlOutput matlab_control{};
+#endif
+
+    /**
+     * Given a slip ratio setpoint, gives motor angular velocity setpoints to achieve that slip ratio at each wheel's
+     * current speed
+     * @param kappas slip ratio setpoints for each wheel, where kappa = (wheel_speed - wheel_ground_speed) /
+     * wheel_ground_speed and wheel_ground_speed is the wheel centre's speed along its rolling direction
+     * @param v_wheel_mps per-wheel velocities in each tire's frame from VehicleState::vInTireFrame(), in m/s. In a
+     * corner the outside wheels roll faster than the CG and the inside wheels slower (~7% each on an 8.5 m radius), so
+     * a setpoint from the CG speed alone brakes the outside wheels and drives the inside ones.
+     * @param fz_N per-wheel normal loads (static weight + aero + load transfer) from VehicleState::estFz_N()
+     * @return motor speed setpoints in rad/s
+     */
+    wheel_set<float> motorOmegaSetpoints(
+        const wheel_set<float>       &kappas,
+        const wheel_set<Pair<float>> &v_wheel_mps,
+        const wheel_set<float>       &fz_N)
+    {
+        // Slip is defined against the effective rolling radius, not the unloaded radius. Re depends on load, and load
+        // transfer moves it by ~0.4% at 1.5 g (~13% of a 0.03 slip target), so the loads include it.
+        const auto motorOmegaSetpoint_radps = [](const float kappa, const float fz, const float vx_mps)
+        {
+            const float v_regularized_mps = std::max(std::abs(vx_mps), SLIP_REGULARIZATION_SPEED_mps);
+            // Reverse is not comp legal but highkey would be useful for testing so we dont have to push the car
+            // could be integrated in a different manner though, not through the algorithm.
+            const float wheel_surface_speed_mps = std::max(vx_mps + kappa * v_regularized_mps, 0.0f);
+            const float rolling_radius_m        = estimation::tire_model.effectiveRollingRadius_m(fz, std::abs(vx_mps));
+            return GEAR_RATIO * wheel_surface_speed_mps / rolling_radius_m;
+        };
+
+        return {
+            .fl = motorOmegaSetpoint_radps(kappas.fl, fz_N.fl, v_wheel_mps.fl.x),
+            .fr = motorOmegaSetpoint_radps(kappas.fr, fz_N.fr, v_wheel_mps.fr.x),
+            .rl = motorOmegaSetpoint_radps(kappas.rl, fz_N.rl, v_wheel_mps.rl.x),
+            .rr = motorOmegaSetpoint_radps(kappas.rr, fz_N.rr, v_wheel_mps.rr.x),
+        };
+    }
+} // namespace
+
+// Core algo
+
+void initControlLoop()
+{
+    estimation::state_estimator::resetFilter();
+    reference::yaw_rate::reset();
+    allocation::reset();
+    actuation::speed_controller::reset();
+    last_motor_torque_Nm = {};
+    tv_debug_data        = {};
+#ifndef TARGET_EMBEDDED
+    tick           = 0;
+    matlab_control = {};
+#endif
+}
+
 ControlOutput update(const VehicleState &state, const ControlsConfig &config)
 {
     //------------------------------------- REFERENCE ----------------------------------------//
@@ -81,46 +142,6 @@ ControlOutputAutonomous updateAutonomous(const VehicleState &state, const Contro
     return {};
 }
 
-//------------------------------------- KAPPA UPDATE --------------------------------------//
-namespace
-{
-    /**
-     * Given a slip ratio setpoint, gives motor angular velocity setpoints to achieve that slip ratio at each wheel's
-     * current speed
-     * @param kappas slip ratio setpoints for each wheel, where kappa = (wheel_speed - wheel_ground_speed) /
-     * wheel_ground_speed and wheel_ground_speed is the wheel centre's speed along its rolling direction
-     * @param v_wheel_mps per-wheel velocities in each tire's frame from VehicleState::vInTireFrame(), in m/s. In a
-     * corner the outside wheels roll faster than the CG and the inside wheels slower (~7% each on an 8.5 m radius), so
-     * a setpoint from the CG speed alone brakes the outside wheels and drives the inside ones.
-     * @param fz_N per-wheel normal loads (static weight + aero + load transfer) from VehicleState::estFz_N()
-     * @return motor speed setpoints in rad/s
-     */
-    wheel_set<float> motorOmegaSetpoints(
-        const wheel_set<float>       &kappas,
-        const wheel_set<Pair<float>> &v_wheel_mps,
-        const wheel_set<float>       &fz_N)
-    {
-        // Slip is defined against the effective rolling radius, not the unloaded radius. Re depends on load, and load
-        // transfer moves it by ~0.4% at 1.5 g (~13% of a 0.03 slip target), so the loads include it.
-        const auto motorOmegaSetpoint_radps = [](const float kappa, const float fz, const float vx_mps)
-        {
-            const float v_regularized_mps = std::max(std::abs(vx_mps), SLIP_REGULARIZATION_SPEED_mps);
-            // Reverse is not comp legal but highkey would be useful for testing so we dont have to push the car
-            // could be integrated in a different manner though, not through the algorithm.
-            const float wheel_surface_speed_mps = std::max(vx_mps + kappa * v_regularized_mps, 0.0f);
-            const float rolling_radius_m        = estimation::tire_model.effectiveRollingRadius_m(fz, std::abs(vx_mps));
-            return GEAR_RATIO * wheel_surface_speed_mps / rolling_radius_m;
-        };
-
-        return {
-            .fl = motorOmegaSetpoint_radps(kappas.fl, fz_N.fl, v_wheel_mps.fl.x),
-            .fr = motorOmegaSetpoint_radps(kappas.fr, fz_N.fr, v_wheel_mps.fr.x),
-            .rl = motorOmegaSetpoint_radps(kappas.rl, fz_N.rl, v_wheel_mps.rl.x),
-            .rr = motorOmegaSetpoint_radps(kappas.rr, fz_N.rr, v_wheel_mps.rr.x),
-        };
-    }
-} // namespace
-
 wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &state, const ControlsConfig &config)
 {
     // Stopped: nothing to track, so the integrators must not wind up (e.g. against the brakes at standstill)
@@ -130,9 +151,9 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
         actuation::speed_controller::reset();
     }
 
-    // The mechanical brakes slow the wheels below their speed setpoints, so the speed controllers would push positive
-    // torque against them, and their integrators would wind up and push again when the brake is released. While the
-    // driver brakes, hold the integrators at zero and do not allow a net positive torque.
+    // If mechanical brakes drive wheelspeeds below their setpoints, the controller will drive a positive torque to
+    // counteract the mechanical brakes, which is unintended behaviour. If brakes actuated, we reset the speed controllers
+    // so we do not apply this unintentional torque.
     const bool braking = state.brake > BRAKE_ACTIVE_THRESHOLD;
     if (braking && config.regen_mode == RegenMode::OFF)
     {
@@ -175,6 +196,9 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
         state.charge_limit_W);
 }
 
+// -----------------------------------------------------------------------------
+// VC Embedded Interface
+// -----------------------------------------------------------------------------
 #ifdef TARGET_EMBEDDED
 // Brake pedal: average of the front (FSM) and rear (RSM) line-pressure percentages, 0..100 %
 float brakePedalPercentage()
@@ -263,15 +287,65 @@ void broadcastDebug()
     VC_DesiredPower_set(d.plim.desired_power_W);
     VC_LimitedPower_set(d.plim.limited_power_W);
 }
+
+void optimalControlLoop()
+{
+    // Units: the VC IMU gives g and deg/s, the inverters motor rpm, the FSM steering wheel degrees and pedals in %.
+    // The controller works in SI units, wheel (not motor) speeds and 0..1 pedals, in ISO 8855 axes (x forward, y left,
+    // z up). The SBG Ellipse body frame is x forward, y right, z down, so its v_y changes sign.
+    // TODO: VC IMU and steering sensor axes/signs against ISO 8855 (positive yaw rate, a_y and steer = to the left).
+    // TODO (fallback, planned): an IMU read error gives 0 here.
+    const estimation::Measurements meas = {
+        .ax_mps2 = app::imu::getAccelX().value_or(0.0f) * GRAVITY,
+        .ay_mps2 = app::imu::getAccelY().value_or(0.0f) * GRAVITY,
+        .r_radps = DEG_TO_RAD(app::imu::getGyroZ().value_or(0.0f)),
+        .wheel_omega_radps =
+            wheel_set<float>{
+                .fl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFL_ActualVelocity_get())),
+                .fr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFR_ActualVelocity_get())),
+                .rl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRL_ActualVelocity_get())),
+                .rr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRR_ActualVelocity_get())),
+            },
+        .motor_torque_request_Nm  = last_motor_torque_Nm,
+        .steering_wheel_angle_rad = DEG_TO_RAD(app::can_rx::FSM_SteeringAngle_get()),
+        .apps                     = app::can_rx::FSM_PappsMappedPedalPercentage_get() / 100.0f,
+        .brake                    = brakePedalPercentage() / 100.0f,
+        .gps_vx_mps               = app::sbgEllipse::bodyVelX(),
+        .gps_vy_mps               = -app::sbgEllipse::bodyVelY(),
+        .sbg_ekf_status           = app::sbgEllipse::getEkfSolutionMode(),
+        .charge_limit_W           = static_cast<float>(app::can_rx::BMS_ChargePowerLimit_get()),
+        .discharge_limit_W        = static_cast<float>(app::can_rx::BMS_DischargePowerLimit_get()),
+    };
+    const VehicleState state = estimation::state_estimator::estimate(meas);
+
+    const ControlsConfig config = {
+        .regen_mode = app::can_rx::CRIT_RegenSwitch_get() == app::can_utils::SwitchState::ON ? RegenMode::ONE_PEDAL
+                                                                                              : RegenMode::OFF,
+        .tv_enabled = app::can_rx::CRIT_TorqueVectoringSwitch_get() == app::can_utils::SwitchState::ON,
+        .drive_mode = app::can_utils::DriveMode::TRACK,
+    };
+
+    // High level controller and optimizer: slip ratio setpoints and torque limits
+    const ControlOutput control = update(state, config);
+
+    // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
+    // inverters report on the car).
+    const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
+    last_motor_torque_Nm                   = motor_torque_Nm;
+
+    app::inverter::send_torque(motor_torque_Nm.fl, motor_torque_Nm.fr, motor_torque_Nm.rl, motor_torque_Nm.rr);
+
+    broadcastDebug();
+}
 #endif // TARGET_EMBEDDED
 } // namespace app::controls
 
-// Simulink (MATLAB C Function block) interface only; never called on the car.
+// -----------------------------------------------------------------------------
+// Simulink (MATLAB C Function) Interface
+// -----------------------------------------------------------------------------
 #ifndef TARGET_EMBEDDED
-namespace
-{
 // Simulink passes every per-wheel signal as a double[4] in fl, fr, rl, rr order
-app::controls::wheel_set<float> toWheelSet(const double w[4])
+static app::controls::wheel_set<float> toWheelSet(const double w[4])
 {
     return { .fl = static_cast<float>(w[0]),
              .fr = static_cast<float>(w[1]),
@@ -279,18 +353,13 @@ app::controls::wheel_set<float> toWheelSet(const double w[4])
              .rr = static_cast<float>(w[3]) };
 }
 
-void toArray(const app::controls::wheel_set<float> &w, double out[4])
+static void toArray(const app::controls::wheel_set<float> &w, double out[4])
 {
     out[0] = static_cast<double>(w.fl);
     out[1] = static_cast<double>(w.fr);
     out[2] = static_cast<double>(w.rl);
     out[3] = static_cast<double>(w.rr);
 }
-
-uint32_t                        tick = 0;
-app::controls::wheel_set<float> last_motor_torque_Nm{}; // for the estimator's wheel speed noise
-app::controls::ControlOutput    control{};
-} // namespace
 
 extern "C" void update_matlab(
     const double  r_radps,
@@ -345,71 +414,15 @@ extern "C" void update_matlab(
     // High level controller and optimizer: slip ratio setpoints and torque limits
     if (tick++ % 1 == 0)
     {
-        control = update(state, config);
+        matlab_control = update(state, config);
     }
 
     // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
     // inverters report on the car).
-    const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
+    const wheel_set<float> motor_torque_Nm = kappaUpdate(matlab_control, state, config);
     last_motor_torque_Nm                   = motor_torque_Nm;
 
     toArray(motor_torque_Nm, torque_request_Nm);
     *debug = tv_debug_data;
 }
-#else
-
-void app::controls::optimalControlLoop()
-{
-    using namespace app::controls;
-    using params::GRAVITY;
-
-    static wheel_set<float> last_motor_torque_Nm{}; // for the estimator's wheel speed noise
-
-    // Units: the VC IMU gives g and deg/s, the inverters motor rpm, the FSM steering wheel degrees and pedals in %.
-    // The controller works in SI units, wheel (not motor) speeds and 0..1 pedals, in ISO 8855 axes (x forward, y left,
-    // z up). The SBG Ellipse body frame is x forward, y right, z down, so its v_y changes sign.
-    // TODO: VC IMU and steering sensor axes/signs against ISO 8855 (positive yaw rate, a_y and steer = to the left).
-    // TODO (fallback, planned): an IMU read error gives 0 here.
-    const estimation::Measurements meas = {
-        .ax_mps2 = app::imu::getAccelX().value_or(0.0f) * GRAVITY,
-        .ay_mps2 = app::imu::getAccelY().value_or(0.0f) * GRAVITY,
-        .r_radps = DEG_TO_RAD(app::imu::getGyroZ().value_or(0.0f)),
-        .wheel_omega_radps =
-            wheel_set<float>{
-                .fl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFL_ActualVelocity_get())),
-                .fr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVFR_ActualVelocity_get())),
-                .rl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRL_ActualVelocity_get())),
-                .rr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRR_ActualVelocity_get())),
-            },
-        .motor_torque_request_Nm  = last_motor_torque_Nm,
-        .steering_wheel_angle_rad = DEG_TO_RAD(app::can_rx::FSM_SteeringAngle_get()),
-        .apps                     = app::can_rx::FSM_PappsMappedPedalPercentage_get() / 100.0f,
-        .brake                    = brakePedalPercentage() / 100.0f,
-        .gps_vx_mps               = app::sbgEllipse::bodyVelX(),
-        .gps_vy_mps               = -app::sbgEllipse::bodyVelY(),
-        .sbg_ekf_status           = app::sbgEllipse::getEkfSolutionMode(),
-        .charge_limit_W           = static_cast<float>(app::can_rx::BMS_ChargePowerLimit_get()),
-        .discharge_limit_W        = static_cast<float>(app::can_rx::BMS_DischargePowerLimit_get()),
-    };
-    const VehicleState state = estimation::state_estimator::estimate(meas);
-
-    const ControlsConfig config = {
-        .regen_mode = app::can_rx::CRIT_RegenSwitch_get() == app::can_utils::SwitchState::ON ? RegenMode::ONE_PEDAL
-                                                                                              : RegenMode::OFF,
-        .tv_enabled = app::can_rx::CRIT_TorqueVectoringSwitch_get() == app::can_utils::SwitchState::ON,
-        .drive_mode = app::can_utils::DriveMode::TRACK,
-    };
-
-    // High level controller and optimizer: slip ratio setpoints and torque limits
-    const ControlOutput control = update(state, config);
-
-    // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
-    // inverters report on the car).
-    const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
-    last_motor_torque_Nm                   = motor_torque_Nm;
-
-    app::inverter::send_torque(motor_torque_Nm.fl, motor_torque_Nm.fr, motor_torque_Nm.rl, motor_torque_Nm.rr);
-
-    broadcastDebug();
-}
-#endif // TARGET_EMBEDDED
+#endif // !TARGET_EMBEDDED

@@ -85,6 +85,8 @@ namespace
     using Mat44                        = Eigen::Matrix<float, 4, 4>;
     using DualVec10                    = Eigen::Matrix<DecimalDual<float>, 10, 1>;
     using DualVec4                     = Eigen::Matrix<DecimalDual<float>, 4, 1>;
+
+    Vec4 previous_kappa = Vec4::Zero(); // slip-change reference for the next cycle
 } // namespace
 
 [[nodiscard]] wheel_set<float> optimize(
@@ -110,7 +112,6 @@ namespace
     const float             SQRT_W_MZ      = weights.sqrt_w_mz;
     const float             SQRT_W_R       = weights.sqrt_w_r;
     static const float      SQRT_W_DK      = std::sqrt(W_DK);
-    static Vec4             previous_kappa = Vec4::Zero(); // slip-change reference for the next cycle
 
     // const wheel_set<float> blended_des_f_x{
     //     .fl = low_speed_blend * des_f_x.fl,
@@ -292,6 +293,11 @@ namespace
         .rl = best_kappa(2),
         .rr = best_kappa(3),
     };
+}
+
+void reset()
+{
+    previous_kappa.setZero();
 }
 
 } // namespace app::controls::allocation

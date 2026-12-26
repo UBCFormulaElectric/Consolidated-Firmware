@@ -59,4 +59,9 @@ static PID pid(PID_YAW_RATE_config);
                                   .mz_setpoint_Nm = yaw_moment_Nm };
     return yaw_moment_Nm;
 }
+
+void reset()
+{
+    pid.reset();
+}
 } // namespace app::controls::reference::yaw_rate

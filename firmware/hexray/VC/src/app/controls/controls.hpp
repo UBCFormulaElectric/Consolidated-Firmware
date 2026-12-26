@@ -67,6 +67,13 @@ ControlOutputAutonomous updateAutonomous(const VehicleState &state, const Contro
  */
 wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &state, const ControlsConfig &config);
 
+/**
+ * Resets all persistent control loop state (state estimator EKF, yaw-rate and wheel-speed PIDs,
+ * optimizer slip history, previous torque requests, and debug telemetry) so the control loop
+ * starts from a clean state.
+ */
+void initControlLoop();
+
 #ifdef TARGET_EMBEDDED
 // the one the only
 void optimalControlLoop();

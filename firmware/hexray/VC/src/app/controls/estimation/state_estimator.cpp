@@ -266,6 +266,7 @@ namespace state_estimator
 
     void resetFilter()
     {
+        vehicle_state  = {};
         filter_        = createFilter();
         vx_zero_cycles = 0U;
         vy_zero_cycles = 0U;

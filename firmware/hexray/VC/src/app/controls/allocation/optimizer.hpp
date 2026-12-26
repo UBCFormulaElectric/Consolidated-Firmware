@@ -27,4 +27,6 @@ namespace app::controls::allocation
  */
 [[nodiscard]] wheel_set<float>
     optimize(const VehicleState &state, float ax_setpoint_mps2, float mz_setpoint_Nm, const ControlsConfig &config);
+
+void reset();
 } // namespace app::controls::allocation
