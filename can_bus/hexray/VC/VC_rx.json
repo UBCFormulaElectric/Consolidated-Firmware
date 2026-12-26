@@ -12,6 +12,7 @@
         "FSM_Apps",
         "FSM_Steering",
         "FSM_Brake",
+        "RSM_Brakes",
         "DAM_ShdnNodeStatus",
         "RSM_ShdnNodeStatus",
         "BMS_BMSShdnNodeStatus",

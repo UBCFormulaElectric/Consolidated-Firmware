@@ -3,6 +3,7 @@
 #include "hw_gpios.hpp"
 #include "hw_hal.hpp"
 #include "util_utils.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 
@@ -79,7 +80,7 @@ float getVoltage(void)
 // Charging => current >= 0, discharging => current < 0
 float getCurrentHighResolution()
 {
-    const float cs_in_1          = MAX(ts_isense_50a.getVoltage(), 0.0f) * TSI_TO_CSIN;
+    const float cs_in_1          = std::max(ts_isense_50a.getVoltage(), 0.0f) * TSI_TO_CSIN;
     const float reported_current = -((cs_in_1 - OFFSET_V) / HIGH_RES_SENS_VA);
 
     // Error calibration for the high resolution current sensor (channel 1).
@@ -93,7 +94,7 @@ float getCurrentHighResolution()
 // Charging => current >= 0, discharging => current < 0
 float getCurrentLowResolution()
 {
-    const float cs_in_2          = MAX(ts_isense_400a.getVoltage(), 0.0f) * TSI_TO_CSIN;
+    const float cs_in_2          = std::max(ts_isense_400a.getVoltage(), 0.0f) * TSI_TO_CSIN;
     const float reported_current = -((cs_in_2 - OFFSET_V) / LOW_RES_SENS_VA);
 
     // Error calibration for the low resolution current sensor (channel 2).

@@ -1,3 +1,4 @@
+#include <cstring>
 #include "tasks.h"
 #include "jobs.hpp"
 #include "main.h"
@@ -6,7 +7,6 @@
 #include "app_canTx.hpp"
 #include "app_canAlerts.hpp"
 #include "app_lowVoltageBattery.hpp"
-#include "app_sbgEllipse.hpp"
 
 #include "io_time.hpp"
 #include "io_canQueues.hpp"
@@ -29,39 +29,33 @@
 [[noreturn]] static void tasks_run1Hz(void *arg);
 [[noreturn]] static void tasks_run100Hz(void *arg);
 [[noreturn]] static void tasks_run1kHz(void *arg);
-[[noreturn]] static void tasks_runImu(void *arg);
 [[noreturn]] static void tasks_runCan1Tx(void *arg);
 [[noreturn]] static void tasks_runCan2Tx(void *arg);
 [[noreturn]] static void tasks_runCanRx(void *arg);
 [[noreturn]] static void tasks_batteryMonitoring(void *arg);
 [[noreturn]] static void tasks_powerMonitoring(void *arg);
-[[noreturn]] static void tasks_sbgEllipse(void *arg);
 
 // Define the task with StaticTask Class
-constexpr size_t                                   TASK_COUNT = 9; // Batt Mon, Power Mon ADD
-static hw::rtos::StaticTask::StaticTaskStack<8096> Task100HzStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  Task1kHzStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  Task1HzStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  TaskImuStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  TaskCanRxStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  TaskCan1TxStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  TaskCan2TxStack;
-static hw::rtos::StaticTask::StaticTaskStack<1024> BatteryMonitoringStack;
-static hw::rtos::StaticTask::StaticTaskStack<512>  TaskPowerMonitoringStack;
-static hw::rtos::StaticTask::StaticTaskStack<4096> TaskSbgEllipseStack;
+constexpr size_t                                                             TASK_COUNT = 7; // Batt Mon, Power Mon ADD
+[[gnu::section(".dtcm")]] static hw::rtos::StaticTask::StaticTaskStack<8096> Task100HzStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            Task1kHzStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            Task1HzStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            TaskCanRxStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            TaskCan1TxStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            TaskCan2TxStack;
+static hw::rtos::StaticTask::StaticTaskStack<1024>                           BatteryMonitoringStack;
+static hw::rtos::StaticTask::StaticTaskStack<512>                            TaskPowerMonitoringStack;
 
 static hw::rtos::StaticTask Task100Hz(osPriorityHigh, "Task100Hz", tasks_run100Hz, Task100HzStack);
 static hw::rtos::StaticTask Task1kHz(osPriorityRealtime, "Task1kHz", tasks_run1kHz, Task1kHzStack);
 static hw::rtos::StaticTask Task1Hz(osPriorityAboveNormal, "Task1Hz", tasks_run1Hz, Task1HzStack);
 static hw::rtos::StaticTask TaskCanRx(osPriorityNormal, "TaskCanRx", tasks_runCanRx, TaskCanRxStack);
-static hw::rtos::StaticTask TaskImu(osPriorityHigh, "TaskImu", tasks_runImu, TaskImuStack);
 static hw::rtos::StaticTask TaskCan1Tx(osPriorityNormal, "TaskCanTx", tasks_runCan1Tx, TaskCan1TxStack);
 static hw::rtos::StaticTask TaskCan2Tx(osPriorityHigh, "TaskCanTx", tasks_runCan2Tx, TaskCan2TxStack);
 static hw::rtos::StaticTask
     TaskBatteryMonitoring(osPriorityNormal, "TaskBatteryMonitoring", tasks_batteryMonitoring, BatteryMonitoringStack);
 static hw::rtos::StaticTask
     TaskPowerMonitoring(osPriorityNormal, "TaskPowerMonitoring", tasks_powerMonitoring, TaskPowerMonitoringStack);
-static hw::rtos::StaticTask TaskSbgEllipse(osPriorityNormal, "TaskSbgEllipse", tasks_sbgEllipse, TaskSbgEllipseStack);
 
 static hw::runtimeStat::monitor<TASK_COUNT> runtimeMonitor{
     { app::can_tx::VC_CoreCpuUsage_set, app::can_tx::VC_CoreCpuUsageMax_set },
@@ -80,11 +74,7 @@ static hw::runtimeStat::monitor<TASK_COUNT> runtimeMonitor{
             app::can_tx::VC_TaskRunCan2TxStackUsage_set },
           { TaskPowerMonitoring, app::can_tx::VC_TaskRunPowerMonitoringCpuUsage_set,
             app::can_tx::VC_TaskRunPowerMonitoringCpuUsageMax_set,
-            app::can_tx::VC_TaskRunPowerMonitoringStackUsage_set },
-          { TaskImu, app::can_tx::VC_TaskRunImuCpuUsage_set, app::can_tx::VC_TaskRunImuCpuUsageMax_set,
-            app::can_tx::VC_TaskRunImuStackUsage_set },
-          { TaskSbgEllipse, app::can_tx::VC_TaskRunSbgEllipseCpuUsage_set,
-            app::can_tx::VC_TaskRunSbgEllipseCpuUsageMax_set, app::can_tx::VC_TaskRunSbgEllipseStackUsage_set } },
+            app::can_tx::VC_TaskRunPowerMonitoringStackUsage_set } },
         // Battery Monitoring...
     },
 };
@@ -113,6 +103,10 @@ void tasks_run1Hz(void *arg)
 }
 void tasks_run100Hz(void *arg)
 {
+    // Before the watchdog starts, because the IMU init takes more than 100 ms. The order is important, see jobs.cpp.
+    jobs_initImu();
+    jobs_initSbgEllipse();
+
     constexpr uint32_t      period_ms                = 10U;
     constexpr uint32_t      watchdog_grace_period_ms = 2U;
     hw::watchdog::instance &watchdog100hz            = monitor.spawn_instance(period_ms, watchdog_grace_period_ms);
@@ -138,23 +132,6 @@ void tasks_run1kHz(void *arg)
         jobs_run1kHz_tick();
         monitor.checkForTimeouts();
         watchdog1khz.checkIn();
-        start_ticks += period_ms;
-        osDelayUntil(start_ticks);
-    }
-}
-void tasks_runImu(void *arg)
-{
-    jobs_initImu();
-
-    constexpr uint32_t      period_ms                = 10U;
-    constexpr uint32_t      watchdog_grace_period_ms = 2U;
-    hw::watchdog::instance &watchdogImu              = monitor.spawn_instance(period_ms, watchdog_grace_period_ms);
-
-    uint32_t start_ticks = osKernelGetTickCount();
-    forever
-    {
-        jobs_runImu_tick();
-        watchdogImu.checkIn();
         start_ticks += period_ms;
         osDelayUntil(start_ticks);
     }
@@ -240,34 +217,29 @@ void tasks_runCanRx(void *arg)
         osDelayUntil(start_ticks);
     }
 }
-[[noreturn]] static void tasks_sbgEllipse(void *arg)
-{
-    static const TickType_t period_ms                = 10;
-    constexpr uint32_t      watchdog_grace_period_ms = 2U;
-    hw::watchdog::instance &watchdogSbgEllipse       = monitor.spawn_instance(period_ms, watchdog_grace_period_ms);
-
-    uint32_t start_ticks = osKernelGetTickCount();
-    forever
-    {
-        jobs_runSbgEllipse_tick();
-        watchdogSbgEllipse.checkIn();
-        start_ticks += period_ms;
-        osDelayUntil(start_ticks);
-    }
-}
 
 static void VC_StartAllTasks()
 {
     Task100Hz.start();
     Task1kHz.start();
     Task1Hz.start();
-    TaskImu.start();
     TaskCanRx.start();
     TaskCan1Tx.start();
     TaskCan2Tx.start();
     // TaskBatteryMonitoring.start();
     TaskPowerMonitoring.start();
-    TaskSbgEllipse.start();
+}
+
+// From the linker script
+extern "C" uint32_t _sitcm, _eitcm, _siitcm;
+
+// Copies the controls code from flash to ITCM. Priority 101 runs it before all other global constructors, because the
+// constructors in the controls code are also in ITCM.
+[[gnu::constructor(101)]] static void copyItcm()
+{
+    memcpy(&_sitcm, &_siitcm, reinterpret_cast<uintptr_t>(&_eitcm) - reinterpret_cast<uintptr_t>(&_sitcm));
+    __DSB();
+    __ISB();
 }
 
 void tasks_preInit()
