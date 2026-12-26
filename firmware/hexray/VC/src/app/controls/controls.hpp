@@ -66,4 +66,12 @@ ControlOutputAutonomous updateAutonomous(const VehicleState &state, const Contro
  * @return per-wheel motor torque requests in Nm
  */
 wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &state, const ControlsConfig &config);
+
+#ifdef TARGET_EMBEDDED
+// the one the only
+void optimalControlLoop();
+
+float brakePedalPercentage();
+#endif // TARGET_EMBEDDED
+
 } // namespace app::controls
