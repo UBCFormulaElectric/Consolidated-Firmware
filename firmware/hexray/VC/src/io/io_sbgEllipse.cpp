@@ -1,3 +1,4 @@
+#include <cmath>
 #include "io_sbgEllipse.hpp"
 
 extern "C"
@@ -181,6 +182,25 @@ static void processMsg_EkfNavVelandPos(const SbgEComLogUnion *log_data)
     sensor_data.ekf_nav_data.velocity.north = log_data->ekfNavData.velocity[0];
     sensor_data.ekf_nav_data.velocity.east  = log_data->ekfNavData.velocity[1];
     sensor_data.ekf_nav_data.velocity.down  = log_data->ekfNavData.velocity[2];
+
+    // Body velocity (x forward, y right, z down). The ELLIPSE2 (firmware 2.x) cannot send SBG_ECOM_LOG_EKF_VEL_BODY, so
+    // rotate the NED velocity with the newest Euler angles. A sensor with firmware 3.x can send that message, and
+    // processMsg_EkfVelocityBody() then overwrites these values.
+    const float north = log_data->ekfNavData.velocity[0];
+    const float east  = log_data->ekfNavData.velocity[1];
+    const float down  = log_data->ekfNavData.velocity[2];
+    const float roll  = DEG_TO_RAD(sensor_data.ekf_euler_data.euler_angles.roll);
+    const float pitch = DEG_TO_RAD(sensor_data.ekf_euler_data.euler_angles.pitch);
+    const float yaw   = DEG_TO_RAD(sensor_data.ekf_euler_data.euler_angles.yaw);
+    const float sr = std::sin(roll), cr = std::cos(roll);
+    const float sp = std::sin(pitch), cp = std::cos(pitch);
+    const float sy = std::sin(yaw), cy = std::cos(yaw);
+
+    sensor_data.ekf_nav_data.velocity.vel_x = cp * cy * north + cp * sy * east - sp * down;
+    sensor_data.ekf_nav_data.velocity.vel_y =
+        (sr * sp * cy - cr * sy) * north + (sr * sp * sy + cr * cy) * east + sr * cp * down;
+    sensor_data.ekf_nav_data.velocity.vel_z =
+        (cr * sp * cy + sr * sy) * north + (cr * sp * sy - sr * cy) * east + cr * cp * down;
 
     // velocity standard dev
     sensor_data.ekf_nav_data.velocity.north_std_dev = log_data->ekfNavData.velocityStdDev[0];
