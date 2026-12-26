@@ -42,22 +42,19 @@
       "ActualVelocity": {
         "start_bit": 16,
         "bits": 16,
-        "signed": false,
+        "signed": true,
         "start_value": 0
       },
       "RawCurrent": {
         "start_bit": 32,
         "bits": 16,
-        "resolution": 0.1,
-        "signed": false,
-        "unit": "A",
+        "signed": true,
         "start_value": 0
       },
       "ActualTorqueValue": {
         "start_bit": 48,
-        "resolution": 0.1,
-        "min": 0,
-        "max": 1000
+        "bits": 16,
+        "signed": true
       }
     },
     "data_capture": {
