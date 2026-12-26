@@ -25,6 +25,9 @@
 #include "hw_watchdog.hpp"
 #include "hw_resetReason.hpp"
 #include "hw_runTimeStat.hpp"
+#include "hw_mpu.hpp"
+
+#include <array>
 
 [[noreturn]] static void tasks_run1Hz(void *arg);
 [[noreturn]] static void tasks_run100Hz(void *arg);
@@ -274,6 +277,21 @@ void tasks_preInit()
 {
     hw_hardFaultHandler_init();
     hw::bootup::enableInterruptsForApp();
+
+    const std::array<volatile uint32_t *, 10> stack_guards = { {
+        Task100HzStack.guard,
+        Task1kHzStack.guard,
+        Task1HzStack.guard,
+        TaskImuStack.guard,
+        TaskCanRxStack.guard,
+        TaskCan1TxStack.guard,
+        TaskCan2TxStack.guard,
+        BatteryMonitoringStack.guard,
+        TaskPowerMonitoringStack.guard,
+        TaskSbgEllipseStack.guard,
+    } };
+
+    hw::mpu::init(stack_guards);
 }
 
 void tasks_init()

@@ -23,6 +23,9 @@
 #include "hw_gpios.hpp"
 #include "hw_pwms.hpp"
 #include "hw_runTimeStat.hpp"
+#include "hw_mpu.hpp"
+
+#include <array>
 
 constexpr size_t         TASK_COUNT = 10;
 [[noreturn]] static void tasks_run1Hz(void *arg);
@@ -299,6 +302,21 @@ void tasks_preInit()
     hw::bootup::enableInterruptsForApp();
 #endif
     hw_hardFaultHandler_init();
+
+    const std::array<volatile uint32_t *, TASK_COUNT> stack_guards = { {
+        Task1kHzStack.guard,
+        Task1HzStack.guard,
+        Task100HzStack.guard,
+        TaskCanRxStack.guard,
+        TaskVehicleCanTxStack.guard,
+        TaskChargerCanTxStack.guard,
+        TaskAdbmsVoltagesStack.guard,
+        TaskAdbmsConfigsStack.guard,
+        TaskAdbmsAuxStack.guard,
+        TaskAdbmsCellOwcStack.guard,
+    } };
+
+    hw::mpu::init(stack_guards);
 }
 
 void tasks_init()
