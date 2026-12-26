@@ -19,7 +19,8 @@ struct Measurements
     const float r_radps;
 
     // specific to update step
-    const wheel_set<float> wheel_omega_radps; // wheel (not motor) speeds
+    const wheel_set<float> wheel_omega_radps;       // wheel (not motor) speeds
+    const wheel_set<float> motor_torque_request_Nm; // torque requests of the last cycle, for the wheel speed noise
     const float            steering_wheel_angle_rad;
     const float            apps;  // accelerator pedal, 0..1
     const float            brake; // brake pedal, 0..1

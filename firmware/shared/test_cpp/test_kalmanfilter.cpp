@@ -105,7 +105,7 @@ auto create_velocity_state_functions() -> EkfVelocity::PredictStep
     } };
 }
 
-auto create_velocity_update_steps(auto &R) -> EkfVelocity::UpdateSteps
+auto create_velocity_update_steps(const EkfVelocity::UpdateStep<2>::MeasNoiseFunction R) -> EkfVelocity::UpdateSteps
 {
     return std::make_tuple(EkfVelocity::UpdateStep<2>{ .h = { { velocity_meas_x, velocity_meas_y } }, .R = R });
 }
@@ -343,8 +343,8 @@ TEST(ExtendedKalmanFilterTest, OneStepMatchesLinearizedReference)
     EkfN2 Q;
     Q << 2e-4f, 0.0f, 0.0f, 2e-4f;
 
-    EkfN2 R;
-    R << 0.04f, 0.0f, 0.0f, 0.09f;
+    const auto  R_fn = []() -> EkfN2 { return (EkfN2() << 0.04f, 0.0f, 0.0f, 0.09f).finished(); };
+    const EkfN2 R    = R_fn();
 
     EkfU3 u;
     u << 1.0f, 2.0f, 3.0f;
@@ -353,7 +353,7 @@ TEST(ExtendedKalmanFilterTest, OneStepMatchesLinearizedReference)
     z << 1.5f, 1.5f;
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(R);
+    const auto update_steps = create_velocity_update_steps(R_fn);
 
     EkfVelocity filter(f, Q, update_steps, x0, P0);
 
@@ -407,8 +407,7 @@ TEST(ExtendedKalmanFilterTest, VeryLowMeasurementNoiseSnapsTowardMeasurement)
 
     const EkfN2 Q = EkfN2::Zero();
 
-    EkfN2 R;
-    R << 1e-8f, 0.0f, 0.0f, 1e-8f;
+    const auto R_fn = []() -> EkfN2 { return 1e-8f * EkfN2::Identity(); };
 
     EkfU3 u;
     u << 1.0f, 2.0f, 3.0f;
@@ -417,7 +416,7 @@ TEST(ExtendedKalmanFilterTest, VeryLowMeasurementNoiseSnapsTowardMeasurement)
     z << 1.5f, 2.5f;
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(R);
+    const auto update_steps = create_velocity_update_steps(R_fn);
 
     EkfVelocity filter(f, Q, update_steps, x0, P0);
 
@@ -459,11 +458,10 @@ TEST(ExtendedKalmanFilterTest, SilLoopRemainsStableAndTracksState)
     EkfN2 Q;
     Q << 8e-4f, 0.0f, 0.0f, 8e-4f;
 
-    EkfN2 R;
-    R << 0.04f, 0.0f, 0.0f, 0.04f;
+    const auto R_fn = []() -> EkfN2 { return 0.04f * EkfN2::Identity(); };
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(R);
+    const auto update_steps = create_velocity_update_steps(R_fn);
 
     EkfVelocity filter(f, Q, update_steps, x0, P0);
 
@@ -524,11 +522,11 @@ TEST(ExtendedKalmanFilterTest, ConstructorRejectsNonPdR)
     EkfN2 P0;
     P0 << 1.0f, 0.0f, 0.0f, 1.0f;
 
-    const EkfN2 Q     = EkfN2::Zero();
-    const EkfN2 bad_R = EkfN2::Zero();
+    const EkfN2 Q        = EkfN2::Zero();
+    const auto  bad_R_fn = []() -> EkfN2 { return EkfN2::Zero(); };
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(bad_R);
+    const auto update_steps = create_velocity_update_steps(bad_R_fn);
 
     EXPECT_DEATH(
         {
@@ -536,6 +534,26 @@ TEST(ExtendedKalmanFilterTest, ConstructorRejectsNonPdR)
             (void)invalid_filter;
         },
         "R must be positive definite");
+}
+
+TEST(ExtendedKalmanFilterTest, ConstructorRejectsNullR)
+{
+    EkfV2 x0;
+    x0 << 0.0f, 0.0f;
+
+    EkfN2 P0;
+    P0 << 1.0f, 0.0f, 0.0f, 1.0f;
+
+    const EkfN2 Q            = EkfN2::Zero();
+    const auto  f            = create_velocity_state_functions();
+    const auto  update_steps = create_velocity_update_steps(nullptr);
+
+    EXPECT_DEATH(
+        {
+            EkfVelocity invalid_filter(f, Q, update_steps, x0, P0);
+            (void)invalid_filter;
+        },
+        "step\\.R != nullptr");
 }
 #endif
 
@@ -554,13 +572,13 @@ TEST(ExtendedKalmanFilterTest, InvalidRowIsIgnoredWithoutInnovationGate)
     EkfV2 x0;
     x0 << 1.0f, 2.0f;
 
-    const EkfN2 P0 = EkfN2::Identity();
-    const EkfN2 Q  = 0.01f * EkfN2::Identity();
-    const EkfN2 R  = 0.04f * EkfN2::Identity();
-    const EkfU3 u  = EkfU3::Zero();
+    const EkfN2 P0   = EkfN2::Identity();
+    const EkfN2 Q    = 0.01f * EkfN2::Identity();
+    const auto  R_fn = []() -> EkfN2 { return 0.04f * EkfN2::Identity(); };
+    const EkfU3 u    = EkfU3::Zero();
 
     const auto f            = create_velocity_state_functions();
-    const auto update_steps = create_velocity_update_steps(R); // innovation_gate_thres defaults to 0 (gate off)
+    const auto update_steps = create_velocity_update_steps(R_fn); // innovation_gate_thres defaults to 0 (gate off)
 
     EkfVelocity masked(f, Q, update_steps, x0, P0);
     EkfVelocity predict_only(f, Q, update_steps, x0, P0);
@@ -575,4 +593,39 @@ TEST(ExtendedKalmanFilterTest, InvalidRowIsIgnoredWithoutInnovationGate)
     EXPECT_FLOAT_EQ(x_masked(1), x_pred(1));                                     // v_y untouched
     EXPECT_FLOAT_EQ(masked.covariance()(1, 1), predict_only.covariance()(1, 1)); // and its variance too
     EXPECT_LT(x_masked(0), x_pred(0));                                           // v_x still pulled toward 0
+}
+
+/**
+ * SCENARIO: The measurement noise function returns a different covariance after construction (gain-scheduled R).
+ *
+ * What this test is checking:
+ * - The filter evaluates R() on every update step, giving the same state and covariance as a filter constructed with
+ *   the new R directly.
+ */
+TEST(ExtendedKalmanFilterTest, GainScheduledMeasurementNoiseUsesUpdatedValue)
+{
+    EkfV2 x0;
+    x0 << 1.0f, 2.0f;
+
+    const EkfN2 P0 = EkfN2::Identity();
+    const EkfN2 Q  = 0.01f * EkfN2::Identity();
+    const EkfU3 u  = EkfU3::Zero();
+    const auto  f  = create_velocity_state_functions();
+
+    static EkfN2 scheduled_R = 0.04f * EkfN2::Identity();
+    const auto   scheduled_R_fn = []() -> EkfN2 { return scheduled_R; };
+    const auto   fixed_new_R_fn = []() -> EkfN2 { return 5.0f * EkfN2::Identity(); };
+
+    EkfVelocity scheduled(f, Q, create_velocity_update_steps(scheduled_R_fn), x0, P0);
+    EkfVelocity constructed(f, Q, create_velocity_update_steps(fixed_new_R_fn), x0, P0);
+
+    // Change the scheduled covariance after construction, before running the update step.
+    scheduled_R = 5.0f * EkfN2::Identity();
+
+    const EkfVelocity::Measurements z{ EkfVelocity::Measurement<2>{ 0.0f, 0.0f } };
+    const EkfV2                     x_scheduled   = scheduled.estimated_states(u, z);
+    const EkfV2                     x_constructed = constructed.estimated_states(u, z);
+
+    EXPECT_TRUE(x_scheduled.isApprox(x_constructed));
+    EXPECT_TRUE(scheduled.covariance().isApprox(constructed.covariance()));
 }

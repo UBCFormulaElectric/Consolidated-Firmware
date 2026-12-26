@@ -287,8 +287,9 @@ void toArray(const app::controls::wheel_set<float> &w, double out[4])
     out[3] = static_cast<double>(w.rr);
 }
 
-uint32_t                     tick = 0;
-app::controls::ControlOutput control{};
+uint32_t                        tick = 0;
+app::controls::wheel_set<float> last_motor_torque_Nm{}; // for the estimator's wheel speed noise
+app::controls::ControlOutput    control{};
 } // namespace
 
 extern "C" void update_matlab(
@@ -323,6 +324,7 @@ extern "C" void update_matlab(
         .ay_mps2                  = static_cast<float>(-ay_g) * GRAVITY,
         .r_radps                  = static_cast<float>(-r_radps),
         .wheel_omega_radps        = toWheelSet(wheel_omega_radps),
+        .motor_torque_request_Nm  = last_motor_torque_Nm,
         .steering_wheel_angle_rad = static_cast<float>(-steering_wheel_angle_rad),
         .apps                     = static_cast<float>(apps),
         .brake                    = static_cast<float>(brake),
@@ -349,6 +351,7 @@ extern "C" void update_matlab(
     // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
     // inverters report on the car).
     const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
+    last_motor_torque_Nm                   = motor_torque_Nm;
 
     toArray(motor_torque_Nm, torque_request_Nm);
     *debug = tv_debug_data;
@@ -359,6 +362,8 @@ void app::controls::optimalControlLoop()
 {
     using namespace app::controls;
     using params::GRAVITY;
+
+    static wheel_set<float> last_motor_torque_Nm{}; // for the estimator's wheel speed noise
 
     // Units: the VC IMU gives g and deg/s, the inverters motor rpm, the FSM steering wheel degrees and pedals in %.
     // The controller works in SI units, wheel (not motor) speeds and 0..1 pedals, in ISO 8855 axes (x forward, y left,
@@ -376,6 +381,7 @@ void app::controls::optimalControlLoop()
                 .rl = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRL_ActualVelocity_get())),
                 .rr = MOTOR_RPM_TO_WHEEL_RADPS(static_cast<float>(app::can_rx::INVRR_ActualVelocity_get())),
             },
+        .motor_torque_request_Nm  = last_motor_torque_Nm,
         .steering_wheel_angle_rad = DEG_TO_RAD(app::can_rx::FSM_SteeringAngle_get()),
         .apps                     = app::can_rx::FSM_PappsMappedPedalPercentage_get() / 100.0f,
         .brake                    = brakePedalPercentage() / 100.0f,
@@ -400,6 +406,7 @@ void app::controls::optimalControlLoop()
     // Speed controller, tire force feedforward and power limits. kappaUpdate works in motor speeds (what the
     // inverters report on the car).
     const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
+    last_motor_torque_Nm                   = motor_torque_Nm;
 
     app::inverter::send_torque(motor_torque_Nm.fl, motor_torque_Nm.fr, motor_torque_Nm.rl, motor_torque_Nm.rr);
 

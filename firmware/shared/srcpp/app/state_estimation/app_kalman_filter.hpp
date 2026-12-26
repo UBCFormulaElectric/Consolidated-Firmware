@@ -2,8 +2,10 @@
 #include <cassert>
 #include <bitset>
 #include <Eigen/Dense>
+#include <concepts>
 #include <dual.hpp>
 #include <gradient.hpp>
+#include <type_traits>
 
 #include "util_decimal_dual.hpp"
 #include "util_utils.hpp"
@@ -248,11 +250,16 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
 
     using PredictStep = std::array<StateFunction, STATES>;
 
+    // Update Step:
+    // If you are concerned about outlier data affecting your estimation, give innovation_gate_thres a non-zero value.
+    // If you are concerned about noise characteristics changing with dynamics, make the MeasNoiseFunction you pass in
+    // change the covariance based off of some state (aka noise covariance gain scheduling)
     template <std::size_t M> struct UpdateStep
     {
+        using MeasNoiseFunction = M_M<M> (*)();
         static constexpr std::size_t       dim = M;
         std::array<MeasurementFunction, M> h; // measurement functions for this update step
-        M_M<M>                             R; // measurement noise covariance
+        MeasNoiseFunction                             R = nullptr; // measurement noise covariance
         T                                  innovation_gate_thres = 0;
     };
 
@@ -298,7 +305,9 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
       : f_(f), Q_(Q), P_(P0), F_(N_N::Identity()), x_(x0), update_steps_(update_steps)
     {
         std::apply(
-            [&](const auto &...step) { (detail::assert_covariance_constraints(P_, Q, step.R), ...); }, update_steps_);
+            [&](const auto &...step)
+            { ((assert(step.R != nullptr), detail::assert_covariance_constraints(P_, Q, step.R())), ...); },
+            update_steps_);
     }
 
     // Same constructor but with zero initialized state and covariance
@@ -306,7 +315,9 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
       : f_(f), Q_(Q), P_(N_N::Zero()), F_(N_N::Identity()), x_(N_1::Zero()), update_steps_(update_steps)
     {
         std::apply(
-            [&](const auto &...step) { (detail::assert_covariance_constraints(P_, Q, step.R), ...); }, update_steps_);
+            [&](const auto &...step)
+            { ((assert(step.R != nullptr), detail::assert_covariance_constraints(P_, Q, step.R())), ...); },
+            update_steps_);
     }
 
     const N_1 &state() const { return x_; }
@@ -466,7 +477,9 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
             y(static_cast<Eigen::Index>(r)) = T(0);
         }
 
-        M_M<MEASUREMENTS> S = H * P_ * H.transpose() + step.R; // innovation covariance of the remaining rows
+        M_M<MEASUREMENTS> R = step.R();
+
+        M_M<MEASUREMENTS> S = H * P_ * H.transpose() + R; // innovation covariance of the remaining rows
 
         if (step.innovation_gate_thres > T(0))
         {
@@ -482,7 +495,7 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
                 gated = true;
             }
             if (gated)
-                S.noalias() = H * P_ * H.transpose() + step.R;
+                S.noalias() = H * P_ * H.transpose() + R;
         }
 
         // evolution functions and measurement noise
@@ -492,7 +505,7 @@ template <Decimal T, std::size_t STATES, std::size_t INPUTS, std::size_t... MEAS
 
         x_.noalias()   = x_ + K * y;
         const N_N I_KH = N_N::Identity() - K * H;
-        P_             = (I_KH * P_ * I_KH.transpose()) + (K * step.R * K.transpose());
+        P_             = (I_KH * P_ * I_KH.transpose()) + (K * R * K.transpose());
     }
 };
 } // namespace app::state_estimation

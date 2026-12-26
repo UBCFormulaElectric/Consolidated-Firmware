@@ -22,6 +22,7 @@ struct VehicleState
     float            discharge_limit_W = 0.0f;
     wheel_set<float> wheel_angle_rad{};   // road wheel steer angles
     wheel_set<float> wheel_omega_radps{}; // wheel (not motor) speeds; motorOmegas() gives the motor speeds
+    wheel_set<float> prev_motor_torque_Nm{};
 
     [[nodiscard]] wheel_set<float> motorOmegas() const
     {
