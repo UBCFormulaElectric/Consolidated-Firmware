@@ -2,6 +2,7 @@
 #include "controls/datatypes/wheel_set.hpp"
 #include "controls/params.hpp"
 #include "controls/datatypes/decimal_dual.hpp"
+#include "controls/estimation/tire_model.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -69,6 +70,29 @@ struct VehicleState
         const auto slipAngle                = [](const Pair<float> &v)
         { return -std::atan2(v.y, std::max(std::abs(v.x), params::SLIP_REGULARIZATION_SPEED_mps)); };
         return { slipAngle(fl_v), slipAngle(fr_v), slipAngle(rl_v), slipAngle(rr_v) };
+    }
+
+    /**
+     * Measured slip ratios (not the setpoints): kappa = (omega * R_e - v_x) / max(|v_x|,
+     * SLIP_REGULARIZATION_SPEED_mps), from the measured wheel speeds and each wheel's estimated v_x in its tire frame.
+     * Same R_e and regularization as the controller's motor speed setpoints, so the two are directly comparable.
+     */
+    [[nodiscard]] wheel_set<float> measuredKappas() const
+    {
+        const auto v_wheel_mps = vInTireFrame();
+        const auto fz_N        = estFz_N();
+        const auto slipRatio   = [](const float omega_radps, const float fz, const float v_long_mps)
+        {
+            const float rolling_radius_m  = estimation::tire_model.effectiveRollingRadius_m(fz, std::abs(v_long_mps));
+            const float v_regularized_mps = std::max(std::abs(v_long_mps), params::SLIP_REGULARIZATION_SPEED_mps);
+            return (omega_radps * rolling_radius_m - v_long_mps) / v_regularized_mps;
+        };
+        return {
+            .fl = slipRatio(wheel_omega_radps.fl, fz_N.fl, v_wheel_mps.fl.x),
+            .fr = slipRatio(wheel_omega_radps.fr, fz_N.fr, v_wheel_mps.fr.x),
+            .rl = slipRatio(wheel_omega_radps.rl, fz_N.rl, v_wheel_mps.rl.x),
+            .rr = slipRatio(wheel_omega_radps.rr, fz_N.rr, v_wheel_mps.rr.x),
+        };
     }
 
     // AERODYNAMIC EFFECTS

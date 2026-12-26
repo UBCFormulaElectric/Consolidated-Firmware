@@ -1,5 +1,6 @@
 #ifdef TARGET_EMBEDDED
 #include "app_canRx.hpp"
+#include "app_canTx.hpp"
 #include "app_imu.hpp"
 #include "app_sbgEllipse.hpp"
 #include "app_inverter.hpp"
@@ -145,6 +146,7 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     const wheel_set<float> vx_wheel_mps = { v_wheel_mps.fl.x, v_wheel_mps.fr.x, v_wheel_mps.rl.x, v_wheel_mps.rr.x };
     const wheel_set<float> fz_N         = state.estFz_N(); // shared by the speed setpoints and the tire model
 
+    state.measuredKappas().copyTo(tv_debug_data.veh_state.kappa_measured); // debug only
 
     // Tire model at the slip ratio setpoints (same operating point as the allocator), for the tire feedforward
     const wheel_set<Pair<float>> tire_forces_N = estimation::tireForces_N(fz_N, alpha_rad, control.kappa_setpoints);
@@ -180,6 +182,87 @@ float brakePedalPercentage()
     return 0.5f * (app::can_rx::FSM_FrontBrakePedalPercentage_get() + app::can_rx::RSM_RearBrakePedalPercentage_get());
 }
 
+// Puts the controller's debug signals (tv_debug_data, written during update() and kappaUpdate()) on CAN. The DAM
+// sends them to telemetry and logs them to the SD card every 500 ms (data_capture in VC_tx.json).
+void broadcastDebug()
+{
+    using namespace app::can_tx;
+    const tv_debug &d = tv_debug_data;
+
+    const auto &o = d.optimizer;
+    VC_KappaSetpointFL_set(o.kappas[0]);
+    VC_KappaSetpointFR_set(o.kappas[1]);
+    VC_KappaSetpointRL_set(o.kappas[2]);
+    VC_KappaSetpointRR_set(o.kappas[3]);
+    VC_ResidualFx_set(o.r_fx);
+    VC_ResidualMz_set(o.r_mz);
+    VC_FxSetpoint_set(o.fx_setpoint_N);
+    VC_MzSetpoint_set(o.mz_setpoint_Nm);
+    VC_FxPredicted_set(o.fx_pred_N);
+    VC_MzPredicted_set(o.mz_pred_Nm);
+
+    const auto &v = d.veh_state;
+    VC_YawRateRef_set(d.yrc.r_ref_radps);
+    VC_YawRateError_set(d.yrc.r_err_radps);
+    VC_YawMomentRequest_set(d.yrc.mz_setpoint_Nm);
+    VC_Beta_set(v.beta_rad);
+    VC_AlphaFL_set(v.alpha_rad[0]);
+    VC_AlphaFR_set(v.alpha_rad[1]);
+    VC_AlphaRL_set(v.alpha_rad[2]);
+    VC_AlphaRR_set(v.alpha_rad[3]);
+    VC_FzFL_set(v.fz_N[0]);
+    VC_FzFR_set(v.fz_N[1]);
+    VC_FzRL_set(v.fz_N[2]);
+    VC_FzRR_set(v.fz_N[3]);
+    VC_KappaMeasuredFL_set(v.kappa_measured[0]);
+    VC_KappaMeasuredFR_set(v.kappa_measured[1]);
+    VC_KappaMeasuredRL_set(v.kappa_measured[2]);
+    VC_KappaMeasuredRR_set(v.kappa_measured[3]);
+
+    const auto &e = d.ekf_info;
+    VC_EkfEstVx_set(e.est_vx_mps);
+    VC_EkfEstVy_set(e.est_vy_mps);
+    VC_EkfPredVx_set(e.pred_vx_mps);
+    VC_EkfPredVy_set(e.pred_vy_mps);
+    VC_EkfPredMotorRpmFL_set(WHEEL_RADPS_TO_MOTOR_RPM(e.pred_wheel_omega_radps[0]));
+    VC_EkfPredMotorRpmFR_set(WHEEL_RADPS_TO_MOTOR_RPM(e.pred_wheel_omega_radps[1]));
+    VC_EkfPredMotorRpmRL_set(WHEEL_RADPS_TO_MOTOR_RPM(e.pred_wheel_omega_radps[2]));
+    VC_EkfPredMotorRpmRR_set(WHEEL_RADPS_TO_MOTOR_RPM(e.pred_wheel_omega_radps[3]));
+    VC_EkfCovVxVx_set(e.covariance[0]);
+    VC_EkfCovVxVy_set(e.covariance[1]); // covariance[2] (VyVx) is the same value
+    VC_EkfCovVyVy_set(e.covariance[3]);
+    VC_EkfZeroVxActive_set(e.zero_vx_active > 0.5f);
+    VC_EkfZeroVyActive_set(e.zero_vy_active > 0.5f);
+
+    const auto &a = d.accel_req;
+    VC_AccelRequest_set(a.accel_request);
+    VC_BrakePedalPercentage_set(brakePedalPercentage());
+    VC_TorqueMaxFL_set(a.torque_max_Nm[0]);
+    VC_TorqueMaxFR_set(a.torque_max_Nm[1]);
+    VC_TorqueMaxRL_set(a.torque_max_Nm[2]);
+    VC_TorqueMaxRR_set(a.torque_max_Nm[3]);
+    VC_TorqueMinFL_set(a.torque_min_Nm[0]);
+    VC_TorqueMinFR_set(a.torque_min_Nm[1]);
+    VC_TorqueMinRL_set(a.torque_min_Nm[2]);
+    VC_TorqueMinRR_set(a.torque_min_Nm[3]);
+
+    const auto &sc = d.speed_ctrl;
+    VC_DesiredTorqueFL_set(sc.desired_torque_Nm[0]);
+    VC_DesiredTorqueFR_set(sc.desired_torque_Nm[1]);
+    VC_DesiredTorqueRL_set(sc.desired_torque_Nm[2]);
+    VC_DesiredTorqueRR_set(sc.desired_torque_Nm[3]);
+    VC_TireFfbTorqueFL_set(sc.tire_ffb_Nm[0]);
+    VC_TireFfbTorqueFR_set(sc.tire_ffb_Nm[1]);
+    VC_TireFfbTorqueRL_set(sc.tire_ffb_Nm[2]);
+    VC_TireFfbTorqueRR_set(sc.tire_ffb_Nm[3]);
+    // motor_omega_setpoint_radps is the motor (not wheel) speed: no gear ratio
+    VC_MotorRpmSetpointFL_set(RADPS_TO_RPM(sc.motor_omega_setpoint_radps[0]));
+    VC_MotorRpmSetpointFR_set(RADPS_TO_RPM(sc.motor_omega_setpoint_radps[1]));
+    VC_MotorRpmSetpointRL_set(RADPS_TO_RPM(sc.motor_omega_setpoint_radps[2]));
+    VC_MotorRpmSetpointRR_set(RADPS_TO_RPM(sc.motor_omega_setpoint_radps[3]));
+    VC_DesiredPower_set(d.plim.desired_power_W);
+    VC_LimitedPower_set(d.plim.limited_power_W);
+}
 #endif // TARGET_EMBEDDED
 } // namespace app::controls
 
@@ -319,5 +402,7 @@ void app::controls::optimalControlLoop()
     const wheel_set<float> motor_torque_Nm = kappaUpdate(control, state, config);
 
     app::inverter::send_torque(motor_torque_Nm.fl, motor_torque_Nm.fr, motor_torque_Nm.rl, motor_torque_Nm.rr);
+
+    broadcastDebug();
 }
 #endif // TARGET_EMBEDDED
