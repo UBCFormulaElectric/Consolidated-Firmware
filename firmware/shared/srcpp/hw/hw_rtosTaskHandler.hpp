@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include "cmsis_os2.h"
 #include "FreeRTOS.h"
 #include <string_view>
@@ -11,6 +12,7 @@ class StaticTask
     template <size_t SizeWords> struct StaticTaskStack
     {
         static_assert(SizeWords % 2 == 0, "Stack size must be a multiple of 8 bytes (2 words) for proper alignment.");
+        alignas(32) volatile uint32_t guard[8] = {}; // MPU requires 32-byte alligned addresses
         alignas(8) volatile uint32_t data[SizeWords] = {};
     };
 
@@ -23,6 +25,8 @@ class StaticTask
         template <size_t T>
         constexpr StaticTaskStackRef(StaticTaskStack<T> &s) : data(const_cast<uint32_t *>(s.data)), size(T)
         {
+          // Guard must sit at a lower address than data so stack overflows into the guard
+          static_assert(offsetof(StaticTaskStack<T>, data) == sizeof(StaticTaskStack<T>::guard));
         }
         StaticTaskStackRef() = delete;
     };
