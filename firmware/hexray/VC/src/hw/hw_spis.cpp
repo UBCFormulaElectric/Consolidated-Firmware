@@ -5,7 +5,7 @@
 #include <cassert>
 #include <optional>
 
-static constexpr uint32_t SPI_TIMEOUT = 100U;
+static constexpr uint32_t SPI_TIMEOUT = 2U;
 
 static constexpr hw::spi::bus spi1(hspi1);
 static constexpr hw::spi::bus spi2(hspi2);

@@ -72,24 +72,36 @@ void jobs_init()
     app::pumpControl::restart();
 
     app::StateMachine::init(&app::states::init_state);
-
-    // gps
-    app::sbgEllipse::init();
 }
 void jobs_initImu()
 {
     app::imu::init();
 }
+// Call this after jobs_initImu() and directly before the 100 Hz loop. The IMU init blocks for more than 100 ms. If the
+// SBG reception started before it, the data of that time would wait in the stream buffer, and the first tick would have
+// to parse all of it.
+void jobs_initSbgEllipse()
+{
+    app::sbgEllipse::init();
+}
 
 void jobs_run1Hz_tick() {}
 void jobs_run100Hz_tick()
 {
+    // before the state machine, so that the controls use the newest IMU data
+    app::imu::broadcast();
+
+    // gps: parse the data the UART received since the last tick
+    io::sbgEllipse::handleLogs();
+
     if (app::can_alerts::AnyBoardHasFault())
     {
         app::StateMachine::set_next_state(&app::states::fault_state);
     }
 
     app::StateMachine::tick100Hz();
+
+    app::sbgEllipse::broadcast();
 
     if (app::StateMachine::get_current_state() == &app::states::inverterOn_state ||
         app::StateMachine::get_current_state() == &app::states::hvInit_state ||
@@ -125,10 +137,6 @@ void jobs_run1kHz_tick()
 {
     io::can_tx::enqueueOtherPeriodicMsgs(io::time::getCurrentMs());
 }
-void jobs_runImu_tick()
-{
-    app::imu::broadcast();
-}
 void jobs_runBatteryMonitoring_tick()
 {
     LOG_IF_ERR(app::batteryMonitoring::update());
@@ -136,9 +144,4 @@ void jobs_runBatteryMonitoring_tick()
 void jobs_runPowerMonitoring_tick()
 {
     LOG_IF_ERR(app::powerMonitoring::update());
-}
-void jobs_runSbgEllipse_tick()
-{
-    io::sbgEllipse::handleLogs();
-    app::sbgEllipse::broadcast();
 }
