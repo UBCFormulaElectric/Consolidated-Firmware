@@ -27,8 +27,6 @@
 #include "hw_runTimeStat.hpp"
 #include "hw_mpu.hpp"
 
-#include <array>
-
 [[noreturn]] static void tasks_run1Hz(void *arg);
 [[noreturn]] static void tasks_run100Hz(void *arg);
 [[noreturn]] static void tasks_run1kHz(void *arg);

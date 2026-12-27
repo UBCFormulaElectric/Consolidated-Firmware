@@ -13,7 +13,7 @@ class StaticTask
     template <size_t SizeWords> struct StaticTaskStack
     {
         static_assert(SizeWords % 2 == 0, "Stack size must be a multiple of 8 bytes (2 words) for proper alignment.");
-        alignas(32) volatile uint32_t guard[8]       = {}; // MPU requires 32-byte alligned addresses
+        alignas(32) volatile uint32_t guard[8]       = {}; // MPU requires 32-byte aligned addresses
         alignas(8) volatile uint32_t data[SizeWords] = {};
     };
 
@@ -71,7 +71,7 @@ class StaticTask
     void start() const
     {
 #ifdef STM32H733xx
-        // H7 has no stack limit registers so each tasks has an MPU guard region
+        // H7 has no stack limit registers so each task has an MPU guard region
         hw::mpu::addStackGuard(stack_.guard);
 #endif
         id_ = osThreadNew(fn_, argument_, &attr_);

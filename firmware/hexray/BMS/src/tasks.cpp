@@ -25,8 +25,6 @@
 #include "hw_runTimeStat.hpp"
 #include "hw_mpu.hpp"
 
-#include <array>
-
 constexpr size_t         TASK_COUNT = 10;
 [[noreturn]] static void tasks_run1Hz(void *arg);
 [[noreturn]] static void tasks_run100Hz(void *arg);
