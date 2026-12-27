@@ -20,19 +20,19 @@ concept DualExpr = autodiff::detail::isExpr<R>;
 
 template <DualExpr R> [[nodiscard]] inline auto sin(R &&expr)
 {
-    auto       x   = autodiff::detail::eval(std::forward<R>(expr));
-    const auto val = x.val;
-    x.val          = fast::sin(val);
-    x.grad *= fast::cos(val);
+    auto       x      = autodiff::detail::eval(std::forward<R>(expr));
+    const auto [s, c] = fast::sincos(x.val);
+    x.val             = s;
+    x.grad *= c;
     return x;
 }
 
 template <DualExpr R> [[nodiscard]] inline auto cos(R &&expr)
 {
-    auto       x   = autodiff::detail::eval(std::forward<R>(expr));
-    const auto val = x.val;
-    x.val          = fast::cos(val);
-    x.grad *= -fast::sin(val);
+    auto       x      = autodiff::detail::eval(std::forward<R>(expr));
+    const auto [s, c] = fast::sincos(x.val);
+    x.val             = c;
+    x.grad *= -s;
     return x;
 }
 

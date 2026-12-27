@@ -17,6 +17,15 @@
  * This will not work. Currently can only be used in a single task.
  */
 
+namespace io::math
+{
+template <typename T> struct SinCos
+{
+    T sin;
+    T cos;
+};
+} // namespace io::math
+
 #ifdef TARGET_EMBEDDED
 namespace io::math
 {
@@ -122,6 +131,16 @@ namespace
 
         return convertToFloat(result.value()) * static_cast<float>(1U << scale) * M_PI_F;
     }
+
+    inline SinCos<float> cordicSinCos(const float angle)
+    {
+        const std::array<const int32_t, 1> args{ convertAngleToFixedPoint(angle) };
+        std::array<int32_t, 2>             results{};
+        const auto result = hw::cordic::calculate(CORDIC_FUNCTION_SINE, CORDIC_SCALE_0, args, results);
+        return result.has_value()
+                   ? SinCos<float>{ .sin = convertToFloat(results[0]), .cos = convertToFloat(results[1]) }
+                   : SinCos<float>{ .sin = std::sin(angle), .cos = std::cos(angle) };
+    }
 } // namespace
 } // namespace io::math
 #endif
@@ -183,6 +202,20 @@ template <Decimal T> [[nodiscard]] inline T sinatan(const T x)
 template <Decimal T> [[nodiscard]] inline T cosatan(const T x)
 {
     return T(1.0) / std::sqrt(T(1.0) + (x * x));
+}
+
+template <Decimal T> [[nodiscard]] inline SinCos<T> sincos(const T x)
+{
+#ifdef TARGET_EMBEDDED
+    if constexpr (std::same_as<T, float>)
+    {
+        return cordicSinCos(x);
+    }
+    else
+#endif
+    {
+        return SinCos<T>{ .sin = std::sin(x), .cos = std::cos(x) };
+    }
 }
 
 // inline float phase(float x, float y) {}
