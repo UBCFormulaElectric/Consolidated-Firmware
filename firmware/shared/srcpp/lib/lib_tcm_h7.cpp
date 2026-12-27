@@ -2,7 +2,9 @@
 #include <cstring>
 
 // From the linker script
-extern "C" [[gnu::weak]] uint32_t _sitcm, _eitcm, _siitcm;
+extern "C" [[gnu::weak]] uint32_t itcm_start, itcm_end, itcm_load_start;
+extern "C" [[gnu::weak]] uint32_t dtcm_start, dtcm_end, dtcm_load_start;
+extern "C" [[gnu::weak]] uint32_t dtcm_bss_start, dtcm_bss_end;
 
 /**
  * Copy the app code that we specify in the linker script into TCM (Tightly Coupled Memory). This copy is done
@@ -32,17 +34,37 @@ extern "C" [[gnu::weak]] uint32_t _sitcm, _eitcm, _siitcm;
  * Note: In our current architecture, only the H7 has TCM, so unless we get a new MCU along side the H7 that
  * has TCM, this file is only linked into the H7.
  */
-[[gnu::constructor(101)]] static void copyTcm()
+static void copyRegion(uint32_t *dst_start, uint32_t *dst_end, uint32_t *src_start)
 {
-    if (&_sitcm == nullptr || &_eitcm == nullptr || &_siitcm == nullptr)
+    if (dst_start == nullptr || dst_end == nullptr || src_start == nullptr)
         return;
 
-    const auto size = reinterpret_cast<uintptr_t>(&_eitcm) - reinterpret_cast<uintptr_t>(&_sitcm);
+    const auto size = reinterpret_cast<uintptr_t>(dst_end) - reinterpret_cast<uintptr_t>(dst_start);
 
     if (size == 0U)
         return;
 
-    memcpy(&_sitcm, &_siitcm, size);
+    memcpy(dst_start, src_start, size);
+}
+
+static void zeroRegion(uint32_t *dst_start, uint32_t *dst_end)
+{
+    if (dst_start == nullptr || dst_end == nullptr)
+        return;
+
+    const auto size = reinterpret_cast<uintptr_t>(dst_end) - reinterpret_cast<uintptr_t>(dst_start);
+
+    if (size == 0U)
+        return;
+
+    memset(dst_start, 0, size);
+}
+
+[[gnu::constructor(101)]] static void copyTcm()
+{
+    copyRegion(&itcm_start, &itcm_end, &itcm_load_start);
+    copyRegion(&dtcm_start, &dtcm_end, &dtcm_load_start);
+    zeroRegion(&dtcm_bss_start, &dtcm_bss_end);
 
     __DSB();
     __ISB();

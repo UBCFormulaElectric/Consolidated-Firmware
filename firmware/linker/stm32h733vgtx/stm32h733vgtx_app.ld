@@ -24,13 +24,27 @@ SECTIONS
   .itcm : ALIGN(8)
   {
     . += 8;
-    _sitcm = .;
+    itcm_start = .;
+    /* Vehicle Control Loop */
     *hexray_VC_app*/app/controls/*(.text .text*)
+    
+    /* STM32 peripheral IRQ wrappers and dispatchers */
+    *(.text.*_IRQHandler)
+    *(.text.HAL_*Callback*)
+    
+    /* FreeRTOS and FromISR functions */
+    *(.text.*FromISR*)
+    
+    /* Cortex-M RTOS core tick and context-switch path */
+    *(.text.SysTick_Handler .text.PendSV_Handler .text.SVC_Handler)
+    *(.text.xTaskIncrementTick .text.vTaskSwitchContext)
+
+    /* User placed functions into ITCM */
     *(.itcm .itcm*)
     . = ALIGN(8);
-    _eitcm = .;
+    itcm_end = .;
   } >ITCMRAM AT> app_code
-  _siitcm = LOADADDR(.itcm) + (_sitcm - ADDR(.itcm));
+  itcm_load_start = LOADADDR(.itcm) + (itcm_start - ADDR(.itcm));
 
   /* The program code and other data goes into app_code */
   .text :
@@ -48,6 +62,45 @@ SECTIONS
     . = ALIGN(4);
     _etext = .;        /* define a global symbols at end of code */
   } >app_code
+
+  /* DEDICATED SPOT FOR RTT */
+  .rtt (NOLOAD) :
+  {
+    KEEP(*(.rtt))
+  } >DTCMRAM
+
+  /* Data and constants that live in DTCM. Copied from app_code before main(), see copyTcm() in lib_tcm_h7. */
+  .dtcm : ALIGN(8)
+  {
+    dtcm_start = .;
+    /* Vehicle Control Loop */
+    *hexray_VC_app*/app/controls/*(.rodata .rodata*)
+    
+    /* Standard library math functions */
+    *libm.a:*(.rodata .rodata*)
+
+    /* FreeRTOS kernel data */
+    *FreeRTOS/Source/*(.rodata .rodata* .data .data*)
+
+    /* User placed data into DTCM */
+    *(.dtcm .dtcm*)
+    . = ALIGN(8);
+    dtcm_end = .;
+  } >DTCMRAM AT> app_code
+  dtcm_load_start = LOADADDR(.dtcm);
+
+  /* Zero-initialized data that lives in DTCM. Zeroed before main(), see copyTcm() in lib_tcm_h7. */
+  .dtcm_bss (NOLOAD) : ALIGN(8)
+  {
+    dtcm_bss_start = .;
+    /* FreeRTOS kernel uniniialized data */
+    *FreeRTOS/Source/*(.bss .bss* COMMON)
+
+    /* User placed uninitialized data into DTCM */
+    *(.bss.dtcm .bss.dtcm*)
+    . = ALIGN(8);
+    dtcm_bss_end = .;
+  } >DTCMRAM
 
   /* Constant data goes into app_code */
   .rodata :
@@ -141,16 +194,4 @@ SECTIONS
   }
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
-
-  /* DEDICATED SPOT FOR RTT */
-  .rtt (NOLOAD) :
-  {
-    KEEP(*(.rtt))
-  } >DTCMRAM
-
-  .dtcm (NOLOAD) : ALIGN(8)
-  {
-    KEEP(*(.dtcm))
-    . = ALIGN(8);
-  } >DTCMRAM
 }

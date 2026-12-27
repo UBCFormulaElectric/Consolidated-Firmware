@@ -66,13 +66,13 @@ SECTIONS
   .itcm : ALIGN(8)
   {
     . += 8;
-    _sitcm = .;
+    itcm_start = .;
     *hexray_VC_app*/app/controls/*(.text .text*)
     *(.itcm .itcm*)
     . = ALIGN(8);
-    _eitcm = .;
+    itcm_end = .;
   } >ITCMRAM AT> FLASH
-  _siitcm = LOADADDR(.itcm) + (_sitcm - ADDR(.itcm));
+  itcm_load_start = LOADADDR(.itcm) + (itcm_start - ADDR(.itcm));
 
   /* The program code and other data goes into FLASH */
   .text :
@@ -90,6 +90,33 @@ SECTIONS
     . = ALIGN(4);
     _etext = .;        /* define a global symbols at end of code */
   } >FLASH
+
+  /* DEDICATED SPOT FOR RTT */
+  .rtt (NOLOAD) :
+  {
+    KEEP(*(.rtt))
+  } >DTCMRAM
+
+  /* Data and constants that live in DTCM. Copied from FLASH before main(), see copyTcm() in lib_tcm_h7. */
+  .dtcm : ALIGN(8)
+  {
+    dtcm_start = .;
+    *hexray_VC_app*/app/controls/*(.rodata .rodata*)
+    *libm.a:*(.rodata .rodata*)
+    *(.dtcm .dtcm*)
+    . = ALIGN(8);
+    dtcm_end = .;
+  } >DTCMRAM AT> FLASH
+  dtcm_load_start = LOADADDR(.dtcm);
+
+  /* Zero-initialized data that lives in DTCM. Zeroed before main(), see copyTcm() in lib_tcm_h7. */
+  .dtcm_bss (NOLOAD) : ALIGN(8)
+  {
+    dtcm_bss_start = .;
+    *(.bss.dtcm .bss.dtcm*)
+    . = ALIGN(8);
+    dtcm_bss_end = .;
+  } >DTCMRAM
 
   /* Constant data goes into FLASH */
   .rodata :
@@ -183,16 +210,4 @@ SECTIONS
   }
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
-
-  /* DEDICATED SPOT FOR RTT */
-  .rtt (NOLOAD) :
-  {
-    KEEP(*(.rtt))
-  } >DTCMRAM
-
-  .dtcm (NOLOAD) : ALIGN(8)
-  {
-    KEEP(*(.dtcm))
-    . = ALIGN(8);
-  } >DTCMRAM
 }
