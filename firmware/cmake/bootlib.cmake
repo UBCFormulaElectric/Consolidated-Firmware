@@ -98,6 +98,7 @@ function(stm32h7_boot_binary
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_error.cpp"
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_can_hx.cpp"
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_bootup.cpp"
+            "${SHARED_HW_INCLUDE_DIR_CPP}/hw_mpu.cpp"
     )
 
     list(APPEND INCLUDE_DIRS

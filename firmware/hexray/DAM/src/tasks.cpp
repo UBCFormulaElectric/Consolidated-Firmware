@@ -33,6 +33,7 @@
 #include "hw_sds.hpp"
 #include "hw_uarts.hpp"
 #include "hw_watchdog.hpp"
+#include "hw_mpu.hpp"
 
 constexpr size_t         TASK_COUNT = 9;
 [[noreturn]] static void tasks_run1Hz(void *arg);
@@ -361,6 +362,7 @@ void tasks_preInit()
 {
     hw::bootup::enableInterruptsForApp();
     hw_hardFaultHandler_init();
+    hw::mpu::init();
 }
 
 void tasks_init()

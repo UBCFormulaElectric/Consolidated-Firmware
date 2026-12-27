@@ -26,6 +26,7 @@ extern "C"
 #include "hw_cans.hpp"
 #include "io_canQueues.hpp"
 #include "hw_usb.hpp"
+#include "hw_mpu.hpp"
 
 char USBD_PRODUCT_STRING_FS[] = "h5dev";
 void hw::usb::receive(const std::span<uint8_t> dest)
@@ -109,6 +110,7 @@ void tasks_preInit()
 #ifdef BOOTLOAD
     hw::bootup::enableInterruptsForApp();
 #endif
+    hw::mpu::init();
 }
 
 void tasks_init()

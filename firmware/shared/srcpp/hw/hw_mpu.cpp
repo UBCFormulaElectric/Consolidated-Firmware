@@ -1,13 +1,20 @@
 #include "hw_mpu.hpp"
 #include "hw_hal.hpp"
 
+#include <cassert>
+
 namespace hw::mpu
 {
-#if defined(STM32H733xx)
-void init(std::span<volatile uint32_t *const> stack_guards)
+#ifdef STM32H733xx
+void init()
 {
     // Turn off the MPU while regions are changing.
     HAL_MPU_Disable();
+
+    // Clear all MPU regions.
+    for (uint32_t region = MPU_REGION_NUMBER0; region <= MPU_REGION_NUMBER15; region++) {
+        ARM_MPU_ClrRegion(region);
+    }
 
     // Region 0: no access to 0x60000000-0xDFFFFFFF since there is no external memory connected
     // Subregions 0, 1, 2, 7 are disabled so region only applies to 0x60000000-0xDFFFFFFF
@@ -58,29 +65,42 @@ void init(std::span<volatile uint32_t *const> stack_guards)
     };
     HAL_MPU_ConfigRegion(&null_guard);
 
-    // Regions 3+: no access to the 32 bytes below each task stack so stack overflow fault can be thrown
-    for (size_t i = 0; i < stack_guards.size(); i++)
-    {
-        MPU_Region_InitTypeDef stack_guard = {
-            .Enable           = MPU_REGION_ENABLE,
-            .Number           = static_cast<uint8_t>(MPU_REGION_NUMBER3 + i),
-            .BaseAddress      = reinterpret_cast<uint32_t>(stack_guards[i]),
-            .Size             = MPU_REGION_SIZE_32B,
-            .SubRegionDisable = 0x00,
-            .TypeExtField     = MPU_TEX_LEVEL0,
-            .AccessPermission = MPU_REGION_NO_ACCESS,
-            .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
-            .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
-            .IsCacheable      = MPU_ACCESS_NOT_CACHEABLE,
-            .IsBufferable     = MPU_ACCESS_NOT_BUFFERABLE,
-        };
-        HAL_MPU_ConfigRegion(&stack_guard);
-    }
-
     // HAL_MPU_Enable() is not used because it also enables MemManage, which would send MPU faults to its own handler.
     // With MemManage off, MPU faults trigger HardFault.
     // PRIVDEFENA: addresses outside the regions behave as if the MPU were off.
     MPU->CTRL = MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_ENABLE_Msk;
+
+    // Make sure the MPU is on before the next instruction.
+    // DSB waits for the write above to finish, ISB refetches the following instructions under the new settings.
+    __DSB();
+    __ISB();
+}
+
+void addStackGuard(uint32_t *guard) {
+    uint8_t region = MPU_REGION_NUMBER3;
+
+    // Use the first free region after region 2.
+    while (region <= MPU_REGION_NUMBER15) {
+        MPU->RNR = region;
+        if ((MPU->RASR & MPU_RASR_ENABLE_Msk) == 0) break;
+        region++;
+    }
+    assert(region <= MPU_REGION_NUMBER15);
+
+    MPU_Region_InitTypeDef stack_guard = {
+        .Enable           = MPU_REGION_ENABLE,
+        .Number           = region,
+        .BaseAddress      = reinterpret_cast<uint32_t>(guard),
+        .Size             = MPU_REGION_SIZE_32B,
+        .SubRegionDisable = 0x00,
+        .TypeExtField     = MPU_TEX_LEVEL0,
+        .AccessPermission = MPU_REGION_NO_ACCESS,
+        .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
+        .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
+        .IsCacheable      = MPU_ACCESS_NOT_CACHEABLE,
+        .IsBufferable     = MPU_ACCESS_NOT_BUFFERABLE,
+    };
+    HAL_MPU_ConfigRegion(&stack_guard);
 
     // Make sure the MPU is on before the next instruction.
     // DSB waits for the write above to finish, ISB refetches the following instructions under the new settings.

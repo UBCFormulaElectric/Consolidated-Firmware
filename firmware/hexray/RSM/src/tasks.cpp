@@ -21,6 +21,7 @@
 #include "hw_pwms.hpp"
 #include "hw_bootup.hpp"
 #include "hw_runTimeStat.hpp"
+#include "hw_mpu.hpp"
 
 constexpr size_t         TASK_COUNT = 5;
 [[noreturn]] static void tasks_run1Hz(void *arg);
@@ -183,6 +184,7 @@ void tasks_preInit()
 {
     hw::bootup::enableInterruptsForApp();
     hw_hardFaultHandler_init();
+    hw::mpu::init();
 }
 
 void tasks_init()

@@ -302,21 +302,7 @@ void tasks_preInit()
     hw::bootup::enableInterruptsForApp();
 #endif
     hw_hardFaultHandler_init();
-
-    const std::array<volatile uint32_t *, TASK_COUNT> stack_guards = { {
-        Task1kHzStack.guard,
-        Task1HzStack.guard,
-        Task100HzStack.guard,
-        TaskCanRxStack.guard,
-        TaskVehicleCanTxStack.guard,
-        TaskChargerCanTxStack.guard,
-        TaskAdbmsVoltagesStack.guard,
-        TaskAdbmsConfigsStack.guard,
-        TaskAdbmsAuxStack.guard,
-        TaskAdbmsCellOwcStack.guard,
-    } };
-
-    hw::mpu::init(stack_guards);
+    hw::mpu::init();
 }
 
 void tasks_init()
