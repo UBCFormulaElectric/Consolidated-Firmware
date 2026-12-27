@@ -7,9 +7,11 @@
 #include "task.h"
 extern "C" [[noreturn]] void vApplicationStackOverflowHook(TaskHandle_t xTask, signed char *pcTaskName);
 
-static void checkStackOverflow() {
+static void checkStackOverflow()
+{
     // Before the scheduler starts no task is running so there cannot be a task stack overflow.
-    if (xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED) return;
+    if (xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED)
+        return;
 
     // Get info of task that has faulted
     TaskStatus_t status;
@@ -17,9 +19,9 @@ static void checkStackOverflow() {
 
 #ifdef STM32H733xx
     // For H7 each task has a 32-byte MPU guard right below its stack.
-    const uint32_t psp = __get_PSP();
+    const uint32_t psp        = __get_PSP();
     const uint32_t stack_base = reinterpret_cast<uint32_t>(status.pxStackBase);
-    const bool overflow =
+    const bool     overflow =
         // An interrupt or fault happened and the CPU's context save didn't fit on the task's
         // stack, so it hit the guard (MSTKERR). This fault doesn't record an address, so instead check that PSP
         // went below the bottom of the stack.
@@ -31,7 +33,9 @@ static void checkStackOverflow() {
     // For H5 we see if stack pointer went below task's PSPLIM by checking STKOF bit
     const bool overflow = (SCB->CFSR & SCB_CFSR_STKOF_Msk) != 0;
 #endif
-    if (overflow) vApplicationStackOverflowHook(status.xHandle, reinterpret_cast<signed char*>(const_cast<char*>(status.pcTaskName)));
+    if (overflow)
+        vApplicationStackOverflowHook(
+            status.xHandle, reinterpret_cast<signed char *>(const_cast<char *>(status.pcTaskName)));
 }
 #endif
 
