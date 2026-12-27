@@ -52,7 +52,7 @@ function(jsoncan_sources_cpp JSONCAN_PY_BOARD OUTPUT_DIR USE_IO DBC_OUTPUT CAN_J
 
     add_custom_command(
             OUTPUT ${APP_CAN_TX_SRC_OUTPUT}
-            ${APP_CAN_TX_HEADER_OUTPUT}
+            ${APP_CAN_TX_HEADER_OcUTPUT}
             ${IO_CAN_TX_SRC_OUTPUT}
             ${IO_CAN_TX_HEADER_OUTPUT}
             ${APP_CAN_RX_SRC_OUTPUT}

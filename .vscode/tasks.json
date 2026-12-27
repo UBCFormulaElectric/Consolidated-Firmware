@@ -245,6 +245,15 @@
       ]
     },
     {
+      "label": "Build Tests: FSM (Seven)",
+      "group": "build",
+      "type": "cmake",
+      "command": "build",
+      "targets": [
+        "seven_FSM_test"
+      ]
+    },
+    {
       "label": "Build Tests: Shared",
       "group": "build",
       "type": "cmake",
