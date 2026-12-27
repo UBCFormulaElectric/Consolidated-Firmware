@@ -12,7 +12,8 @@ void init()
     HAL_MPU_Disable();
 
     // Clear all MPU regions.
-    for (uint32_t region = MPU_REGION_NUMBER0; region <= MPU_REGION_NUMBER15; region++) {
+    for (uint32_t region = MPU_REGION_NUMBER0; region <= MPU_REGION_NUMBER15; region++)
+    {
         ARM_MPU_ClrRegion(region);
     }
 
@@ -76,13 +77,16 @@ void init()
     __ISB();
 }
 
-void addStackGuard(uint32_t *guard) {
+void addStackGuard(uint32_t *guard)
+{
     uint8_t region = MPU_REGION_NUMBER3;
 
     // Use the first free region after region 2.
-    while (region <= MPU_REGION_NUMBER15) {
+    while (region <= MPU_REGION_NUMBER15)
+    {
         MPU->RNR = region;
-        if ((MPU->RASR & MPU_RASR_ENABLE_Msk) == 0) break;
+        if ((MPU->RASR & MPU_RASR_ENABLE_Msk) == 0)
+            break;
         region++;
     }
     assert(region <= MPU_REGION_NUMBER15);
