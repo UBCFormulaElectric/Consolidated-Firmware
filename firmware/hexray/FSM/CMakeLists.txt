@@ -99,6 +99,7 @@ if ("${TARGET}" STREQUAL "binary")
             "stm32h5xx_hal_exti.c"
             "stm32h5xx_hal_fdcan.c"
             "stm32h5xx_hal_gpio.c"
+            "stm32h5xx_hal_icache.c"
             "stm32h5xx_hal_pcd.c"
             "stm32h5xx_hal_pcd_ex.c"
             "stm32h5xx_hal_spi.c"
