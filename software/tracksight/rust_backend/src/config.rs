@@ -1,9 +1,10 @@
 use std::net::IpAddr;
 use std::env::var;
+use std::path::Path;
 use std::sync::LazyLock;
-use dotenv::{dotenv, from_filename};
+use dotenv::from_path;
 
-use crate::utils::{red};
+use crate::utils::{red, yellow};
 use crate::vprintln;
 
 pub enum SerialType {
@@ -26,22 +27,16 @@ pub struct Config {
     pub mdns_local_ip: String,
 }
 
-pub static CONFIG: LazyLock<Config> = LazyLock::new(|| load_env_file());
+pub static CONFIG: LazyLock<Config> = LazyLock::new(|| load_config());
 
-const DEFAULT_BACKEND_ENV_FILE: &str = "backend.env";
+const ENV_FILES: [&str; 2] = [
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../envs/influx.env"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../envs/backend.env"),
+];
 
-/**
- * Loads the environment variables specified in `DEFAULT_BACKEND_ENV_FILE`
- * If any required variables are missing, the `unwrap()` will panick and prevent backend from running
- * Optional variables are handled appropriately by defaults and whatnot
- */
-fn load_env_file() -> Config {
-    dotenv().ok();
-    let docker: bool = get_var::<bool>("DOCKER").unwrap_or(false);
-
-    if !docker {
-        from_filename(DEFAULT_BACKEND_ENV_FILE)
-            .expect(&format!("{} file not found, could not load env file!", DEFAULT_BACKEND_ENV_FILE));
+fn load_config() -> Config {
+    for env_file in ENV_FILES {
+        load_env_file(Path::new(env_file));
     }
 
     let serial: SerialType = match get_var::<String>("SERIAL").unwrap_or("NONE".to_string()).as_str() {
@@ -66,12 +61,13 @@ fn load_env_file() -> Config {
 
     let influxdb_measurement: String = format!("{car_name}_live");
 
-    // i love hardcoding
-    let jsoncan_config_path: String = if docker {
-        format!("can_bus/{car_name}")
-    } else {
-        format!("../../../can_bus/{car_name}")
-    };
+    let can_bus_dir: String = get_var::<String>("CAN_BUS_DIR").unwrap();
+
+    let jsoncan_config_path: String = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(can_bus_dir)
+        .join(car_name)
+        .to_string_lossy()
+        .into_owned();
 
     let backend_port: u16 = get_var::<u16>("BACKEND_PORT").unwrap();
 
@@ -112,6 +108,17 @@ fn load_env_file() -> Config {
         jsoncan_config_path: jsoncan_config_path,
         backend_port: backend_port,
         mdns_local_ip: mdns_local_ip
+    }
+}
+
+fn load_env_file(env_file: &Path) {
+    if !env_file.exists() {
+        eprintln!("{}", yellow(format!("{} not found, skipping. Copy it from its .template.env if running natively.", env_file.display())));
+        return;
+    }
+
+    if let Err(error) = from_path(env_file) {
+        panic!("{}", red(format!("Failed to parse {}: {error}", env_file.display())));
     }
 }
 

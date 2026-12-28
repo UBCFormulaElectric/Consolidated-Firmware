@@ -1,7 +1,7 @@
 # Docker
 
 ### tl;dr/dgaf
-Run `docker-compose.sh <YourComposeFile.yml>`
+Set up `../envs/*.env` from their templates, then run `./up-docker-compose.sh configs/<YourComposeFile.yml>`
 
 ### Philosphy
 

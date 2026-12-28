@@ -1,4 +1,4 @@
-import socket from "@/lib/realtime/socket";
+import getSocket from "@/lib/realtime/socket";
 import SignalStore from "@/lib/signals/SignalStore";
 import { addTelemetryMarker } from "../telemetryMarkers";
 import { SignalMetadata, SignalType } from "../types/Signal";
@@ -35,6 +35,7 @@ class LiveSignalStore extends SignalStore {
      * store that never detached kept receiving every sample after the live page was left and opened again.
      */
     attach() {
+        const socket = getSocket();
         socket.on("data", this.handleData);
         socket.on("connect", this.handleConnect);
         // connect already fired if the shared socket is up; otherwise handleConnect subscribes on the next connect
@@ -42,6 +43,7 @@ class LiveSignalStore extends SignalStore {
     }
 
     detach() {
+        const socket = getSocket();
         socket.off("data", this.handleData);
         socket.off("connect", this.handleConnect);
     }
@@ -77,9 +79,9 @@ class LiveSignalStore extends SignalStore {
             this.lastTelemMarkCount = value;
 
             if (prevCount !== null && value > prevCount) {
-                addTelemetryMarker({
-                    timestampMs: ts,
-                });
+                // addTelemetryMarker({
+                //     timestampMs: ts,
+                // });
 
                 this.updateWithTimestamp(ts);
             }

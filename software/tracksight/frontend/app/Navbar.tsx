@@ -8,7 +8,7 @@ import { DevPerfMeter } from "@/components/DevPerfMeter";
 import { ErrorRateIndicator } from "@/components/ErrorRateIndicator";
 import { TimezoneSelector } from "@/components/common/TimezoneSelector";
 import { formatSessionLabel } from "@/lib/api/historicalSessions";
-import { API_BASE_URL, IS_DEBUG, IS_MOCK } from "@/lib/constants";
+import { IS_DEBUG, IS_MOCK, PUBLIC_API_BASE_URL } from "@/lib/constants";
 import { useHistoricalSelection } from "@/lib/contexts/HistoricalSelectionContext";
 import { useTimezone } from "@/lib/contexts/TimezoneContext";
 
@@ -33,7 +33,7 @@ function HistoricalNavControls() {
             {isSyncing ? <Loader2 className="size-4 animate-spin text-blue-500" strokeWidth={2.4} /> : null}
             <HistoricalNavButton label="Source" value={sourceLabel} onClick={() => openModal(1)} />
             <HistoricalNavButton label="Session" value={dtLabel} onClick={() => openModal(3)} />
-            <form action={`${API_BASE_URL}/api/v1/signal/csv`} target="_blank" rel="noopener noreferrer">
+            <form action={`${PUBLIC_API_BASE_URL}/api/v1/signal/csv`} target="_blank" rel="noopener noreferrer">
                 <input type="hidden" name="start" value={selectedSession ? new Date(selectedSession.startUtcMs).toISOString() : ""} />
                 <input type="hidden" name="end" value={selectedSession ? new Date(selectedSession.endUtcMs).toISOString() : ""} />
                 <input type="hidden" name="source" value={source} />

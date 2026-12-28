@@ -278,15 +278,3 @@ export const getAlertSignalType = (name: string): AlertSignalType | null => {
     }
     return null;
 };
-
-const backend_port: number = process.env.NEXT_PUBLIC_BACKEND_PORT ? parseInt(process.env.NEXT_PUBLIC_BACKEND_PORT) : 5000;
-
-if (!process.env.NEXT_PUBLIC_BACKEND_PORT) {
-    console.warn(`NEXT_PUBLIC_BACKEND_PORT not set, defaulting to ${backend_port}. Ensure your .env.local file is configured correctly: NEXT_PUBLIC_BACKEND_PORT=xxx`);
-}
-
-// Default maximum number of data points to keep
-export const BACKEND_URL = typeof window !== "undefined" ? `http://${window.location.hostname}:${backend_port}` : `http://localhost:${backend_port}`;
-export const MAX_RECONNECT_ATTEMPTS = 5;
-export const RECONNECT_INTERVAL = 3000; // 3 seconds
-export const DEBUG = true; // Set to false to disable debug logs
