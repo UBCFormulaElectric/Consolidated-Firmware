@@ -1,0 +1,12 @@
+{
+  "Vitals": {
+    "msg_id": 500,
+    "cycle_time": 10,
+    "description": "VC Vital signals",
+    "signals": {
+      "Heartbeat": {
+        "bits": 1
+      }
+    }
+  }
+}
