@@ -2,6 +2,7 @@
 #include "hw_hal.hpp"
 
 #include <cassert>
+#include <stm32h5xx_hal_cortex.h>
 
 namespace hw::mpu
 {
@@ -112,6 +113,54 @@ void addStackGuard(uint32_t *guard)
     __ISB();
 }
 #elif defined(STM32H562xx)
-void init() {}
+void init() 
+{
+    // Turn off the MPU while regions are changing.
+    HAL_MPU_Disable();
+    
+    // Attribute 0: 
+    MPU_Attributes_InitTypeDef normal_not_cacheable = {
+        .Number             = MPU_ATTRIBUTES_NUMBER0,
+        .Attributes         = INNER_OUTER(MPU_NOT_CACHEABLE),
+    };
+    HAL_MPU_ConfigMemoryAttributes(&normal_not_cacheable);
+
+     // Region 0: SRAM1-3 (0x20000000-0x2009FFFF) can only be read and written but cannot execute instructions.
+    MPU_Region_InitTypeDef ram = {
+        .Enable           = MPU_REGION_ENABLE,
+        .Number           = MPU_REGION_NUMBER0,
+        .BaseAddress      = 0x20000000,
+        .LimitAddress     = 0x2009FFFF,
+        .AttributesIndex  = MPU_ATTRIBUTES_NUMBER0,
+        .AccessPermission = MPU_REGION_ALL_RW,
+        .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
+        .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
+    };
+    HAL_MPU_ConfigRegion(&ram);
+
+    // Region 1: OTP, read-only area, UID and calibration data (0x08FFF000-0x08FFFFFF).
+    // Must be non-cacheable or causes hardfault if ICACHE is on.
+    MPU_Region_InitTypeDef otp = {
+        .Enable           = MPU_REGION_ENABLE,
+        .Number           = MPU_REGION_NUMBER1,
+        .BaseAddress      = 0x08FFF000,
+        .LimitAddress     = 0x08FFFFFF,
+        .AttributesIndex  = MPU_ATTRIBUTES_NUMBER0,
+        .AccessPermission = MPU_REGION_ALL_RO,
+        .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
+        .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
+    };
+    HAL_MPU_ConfigRegion(&otp);
+    
+    // HAL_MPU_Enable() is not used because it also enables MemManage, which would send MPU faults to its own handler.
+    // With MemManage off, MPU faults trigger HardFault.
+    // PRIVDEFENA: addresses outside the regions behave as if the MPU were off.
+    MPU->CTRL = MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_ENABLE_Msk;
+
+    // Make sure the MPU is on before the next instruction.
+    // DSB waits for the write above to finish, ISB refetches the following instructions under the new settings.
+    __DSB();
+    __ISB(); 
+}
 #endif
 } // namespace hw::mpu
