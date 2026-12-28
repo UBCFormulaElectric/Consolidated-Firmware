@@ -73,6 +73,7 @@ static void MX_SPI1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_IWDG_Init(void);
 static void MX_TIM7_Init(void);
+static void MX_ICACHE_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -121,6 +122,7 @@ int main(void)
     MX_TIM2_Init();
     MX_IWDG_Init();
     MX_TIM7_Init();
+    MX_ICACHE_Init();
     /* USER CODE BEGIN 2 */
     tasks_init();
     /* USER CODE END 2 */
@@ -383,6 +385,32 @@ static void MX_GPDMA1_Init(void)
     /* USER CODE BEGIN GPDMA1_Init 2 */
 
     /* USER CODE END GPDMA1_Init 2 */
+}
+
+/**
+ * @brief ICACHE Initialization Function
+ * @param None
+ * @retval None
+ */
+static void MX_ICACHE_Init(void)
+{
+    /* USER CODE BEGIN ICACHE_Init 0 */
+
+    /* USER CODE END ICACHE_Init 0 */
+
+    /* USER CODE BEGIN ICACHE_Init 1 */
+
+    /* USER CODE END ICACHE_Init 1 */
+
+    /** Enable instruction cache (default 2-ways set associative cache)
+     */
+    if (HAL_ICACHE_Enable() != HAL_OK)
+    {
+        Error_Handler();
+    }
+    /* USER CODE BEGIN ICACHE_Init 2 */
+
+    /* USER CODE END ICACHE_Init 2 */
 }
 
 /**
