@@ -16,8 +16,8 @@ void init()
         ARM_MPU_ClrRegion(region);
     }
 
-    // Region 0: 
-    // No access to external memory and devices 
+    // Region 0:
+    // No access to external memory and devices
     // Covers 0x60000000-0xDFFFFFFF
     // No access to SRAM 1, SRAM 2, SRAM 4, backup SRAM and reserved memory.
     // Covers 0x20000000-0x3FFFFFFF but regions 1, 2, 5 override 0x20000000-0x2001FFFF and 0x24000000-0x2404FFFF
@@ -31,7 +31,7 @@ void init()
     no_access.AccessPermission = MPU_REGION_NO_ACCESS;
     HAL_MPU_ConfigRegion(&no_access);
 
-    // Region 1: 
+    // Region 1:
     // DTCM is normal, non-cacheable memory that cannot execute instructions
     // Covers 0x20000000-0x2001FFFF and overrides region 0
     MPU_Region_InitTypeDef dtcm{};
@@ -154,7 +154,7 @@ void addStackGuard(uint32_t *guard)
     __ISB();
 }
 #elif defined(STM32H562xx)
-void init() 
+void init()
 {
     // Turn off the MPU while regions are changing.
     HAL_MPU_Disable();
@@ -164,41 +164,56 @@ void init()
     {
         ARM_MPU_ClrRegion(region);
     }
-    
-    // Attribute 0: 
-    MPU_Attributes_InitTypeDef normal_not_cacheable = {
-        .Number             = MPU_ATTRIBUTES_NUMBER0,
-        .Attributes         = INNER_OUTER(MPU_NOT_CACHEABLE),
-    };
+
+    // Attribute 0:
+    // Normal, non-cacheable memory
+    MPU_Attributes_InitTypeDef normal_not_cacheable{};
+    normal_not_cacheable.Number     = MPU_ATTRIBUTES_NUMBER0;
+    normal_not_cacheable.Attributes = INNER_OUTER(MPU_NOT_CACHEABLE);
     HAL_MPU_ConfigMemoryAttributes(&normal_not_cacheable);
 
-     // Region 0: SRAM1-3 (0x20000000-0x2009FFFF) can only be read and written but cannot execute instructions.
-    MPU_Region_InitTypeDef ram = {
-        .Enable           = MPU_REGION_ENABLE,
-        .Number           = MPU_REGION_NUMBER0,
-        .BaseAddress      = 0x20000000,
-        .LimitAddress     = 0x2009FFFF,
-        .AttributesIndex  = MPU_ATTRIBUTES_NUMBER0,
-        .AccessPermission = MPU_REGION_ALL_RW,
-        .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
-        .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
-    };
-    HAL_MPU_ConfigRegion(&ram);
+    // Region 0:
+    // SRAM1, SRAM2 and SRAM3 are normal, non-cacheable memory that cannot execute instructions
+    // Covers 0x20000000-0x2009FFFF
+    MPU_Region_InitTypeDef sram{};
+    sram.Enable           = MPU_REGION_ENABLE;
+    sram.Number           = MPU_REGION_NUMBER0;
+    sram.BaseAddress      = 0x20000000;
+    sram.LimitAddress     = 0x2009FFFF;
+    sram.AttributesIndex  = MPU_ATTRIBUTES_NUMBER0;
+    sram.AccessPermission = MPU_REGION_ALL_RW;
+    sram.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
+    sram.IsShareable      = MPU_ACCESS_NOT_SHAREABLE;
+    HAL_MPU_ConfigRegion(&sram);
 
-    // Region 1: OTP, read-only area, UID and calibration data (0x08FFF000-0x08FFFFFF).
-    // Must be non-cacheable or causes hardfault if ICACHE is on.
-    MPU_Region_InitTypeDef otp = {
-        .Enable           = MPU_REGION_ENABLE,
-        .Number           = MPU_REGION_NUMBER1,
-        .BaseAddress      = 0x08FFF000,
-        .LimitAddress     = 0x08FFFFFF,
-        .AttributesIndex  = MPU_ATTRIBUTES_NUMBER0,
-        .AccessPermission = MPU_REGION_ALL_RO,
-        .DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE,
-        .IsShareable      = MPU_ACCESS_NOT_SHAREABLE,
-    };
+    // Region 1:
+    // OTP, read-only area, UID and calibration data are normal, non-cacheable, read-only memory that cannot execute instructions
+    // Covers 0x08FFF000-0x08FFFFFF
+    MPU_Region_InitTypeDef otp{};
+    otp.Enable           = MPU_REGION_ENABLE;
+    otp.Number           = MPU_REGION_NUMBER1;
+    otp.BaseAddress      = 0x08FFF000;
+    otp.LimitAddress     = 0x08FFFFFF;
+    otp.AttributesIndex  = MPU_ATTRIBUTES_NUMBER0;
+    otp.AccessPermission = MPU_REGION_ALL_RO;
+    otp.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
+    otp.IsShareable      = MPU_ACCESS_NOT_SHAREABLE;
     HAL_MPU_ConfigRegion(&otp);
-    
+
+    // Region 2:
+    // SRAM1, SRAM2 and SRAM3 can also be accessed from 0x0A000000, so this has the same rules as region 0
+    // Covers 0x0A000000-0x0A09FFFF
+    MPU_Region_InitTypeDef sram_alias{};
+    sram_alias.Enable           = MPU_REGION_ENABLE;
+    sram_alias.Number           = MPU_REGION_NUMBER2;
+    sram_alias.BaseAddress      = 0x0A000000;
+    sram_alias.LimitAddress     = 0x0A09FFFF;
+    sram_alias.AttributesIndex  = MPU_ATTRIBUTES_NUMBER0;
+    sram_alias.AccessPermission = MPU_REGION_ALL_RW;
+    sram_alias.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
+    sram_alias.IsShareable      = MPU_ACCESS_NOT_SHAREABLE;
+    HAL_MPU_ConfigRegion(&sram_alias);
+
     // HAL_MPU_Enable() is not used because it also enables MemManage, which would send MPU faults to its own handler.
     // With MemManage off, MPU faults trigger HardFault.
     // PRIVDEFENA allows addresses outside the regions behave as if the MPU were off.
@@ -207,7 +222,7 @@ void init()
     // Make sure the MPU is on before the next instruction.
     // DSB waits for the write above to finish, ISB refetches the following instructions under the new settings.
     __DSB();
-    __ISB(); 
+    __ISB();
 }
 #endif
 } // namespace hw::mpu
