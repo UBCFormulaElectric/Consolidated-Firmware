@@ -23,9 +23,9 @@ static void checkStackOverflow()
     const uint32_t stack_base = reinterpret_cast<uint32_t>(status.pxStackBase);
     const bool     overflow =
         // An interrupt or fault happened and the CPU's context save didn't fit on the task's
-        // stack, so it hit the guard (MSTKERR). This fault doesn't record an address, so instead check that PSP
-        // went below the bottom of the stack.
-        ((SCB->CFSR & SCB_CFSR_MSTKERR_Msk) != 0 && psp < stack_base) ||
+        // stack, so it hit the guard (MSTKERR or MLSPERR).
+        // These faults don't record an address, so instead check that PSP went below the bottom of the stack.
+        ((SCB->CFSR & (SCB_CFSR_MSTKERR_Msk | SCB_CFSR_MLSPERR_Msk)) != 0 && psp < stack_base) ||
         // Task's code touched the guard. MMFAR holds the blocked address (valid when MMARVALID is set),
         // so check that it's inside this task's guard.
         ((SCB->CFSR & SCB_CFSR_MMARVALID_Msk) != 0 && SCB->MMFAR >= stack_base - 32 && SCB->MMFAR < stack_base);
