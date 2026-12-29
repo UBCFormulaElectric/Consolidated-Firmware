@@ -274,7 +274,9 @@ static void VC_StartAllTasks()
 void tasks_preInit()
 {
     hw_hardFaultHandler_init();
+#ifdef BOOTLOAD
     hw::bootup::enableInterruptsForApp();
+#endif
     hw::mpu::init();
 }
 
