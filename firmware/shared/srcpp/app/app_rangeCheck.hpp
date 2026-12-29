@@ -1,6 +1,6 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
-#include "util_utils.hpp"
 namespace app
 {
 class RangeCheck
@@ -49,7 +49,7 @@ class RangeCheck
      */
     [[nodiscard]] constexpr float get_clamped_value(float value_to_check) const
     {
-        return CLAMP(value_to_check, min_value, max_value);
+        return std::clamp(value_to_check, min_value, max_value);
     }
 };
 } // namespace app

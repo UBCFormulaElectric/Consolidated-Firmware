@@ -16,7 +16,9 @@ set(SYSTEM_INCLUDE_DIRS
 )
 
 file(GLOB_RECURSE APP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
+
 set(APP_SHARED_SRCS
+        "${SHARED_APP_INCLUDE_DIR_CPP}/app_pid.cpp"        
         "${SHARED_APP_INCLUDE_DIR_CPP}/app_timer.cpp"
         "${SHARED_APP_INCLUDE_DIR_CPP}/app_stateMachine.cpp"
         "${SHARED_APP_INCLUDE_DIR_CPP}/app_math.cpp"
@@ -104,6 +106,11 @@ if ("${TARGET}" STREQUAL "binary")
             "${ARM_CORE}"
     )
 
+    # Controls at -O2 (also in Debug): -Os/-O0 keep the Eigen, dual number and CORDIC code in calls, and the optimizer
+    # then does not fit the 100 Hz loop. Source options come after the target's -Os/-O0, so -O2 wins.
+    file(GLOB_RECURSE CONTROLS_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/controls/*.cpp")
+    set_source_files_properties(${CONTROLS_SRCS} PROPERTIES COMPILE_OPTIONS -O2)
+
     set(STM32_HAL_SRCS
             "stm32h7xx_hal_adc_ex.c"
             "stm32h7xx_hal_adc.c"
@@ -154,7 +161,7 @@ if ("${TARGET}" STREQUAL "binary")
             "${CMAKE_CURRENT_BINARY_DIR}/app"
     )
 
-    target_link_libraries("hexray_VC_app.elf" PRIVATE "hexray_VC_stm32" "hexray_VC_commit_info" "hexray_VC_jsoncan" "m" "sbg_ecom_${ARM_CORE}")
+    target_link_libraries("hexray_VC_app.elf" PRIVATE "hexray_VC_stm32" "hexray_VC_commit_info" "hexray_VC_jsoncan" "m" "autodiff_interface" "sbg_ecom_${ARM_CORE}")
     target_compile_definitions("hexray_VC_app.elf" PRIVATE VC)
 
     if ("${BOOTLOAD}" STREQUAL "ON")
@@ -198,7 +205,8 @@ elseif ("${TARGET}" STREQUAL "test")
     )
     set(INCLUDE_DIRS
             "${CMAKE_CURRENT_SOURCE_DIR}/test"
-            ${APP_INCLUDE_DIRS} ${SHARED_FAKES_DIR_CPP} ${IO_INCLUDE_DIRS} ${TEST_INCLUDE_DIRS} ${SYSTEM_INCLUDE_DIRS} ${SHARED_UTIL_INCLUDE_DIR_CPP}
+            ${APP_INCLUDE_DIRS} ${SHARED_FAKES_DIR_CPP} ${IO_INCLUDE_DIRS} ${TEST_INCLUDE_DIRS}
+            ${SYSTEM_INCLUDE_DIRS} ${SHARED_UTIL_INCLUDE_DIR_CPP}
     )
     compile_gtest_executable(
             "hexray_VC_test"
@@ -218,6 +226,68 @@ elseif ("${TARGET}" STREQUAL "test")
             "${CMAKE_CURRENT_BINARY_DIR}/app"
     )
 
+    target_link_libraries("hexray_VC_test" PRIVATE "hexray_VC_commit_info" "hexray_VC_jsoncan" "autodiff_interface")
+    target_compile_definitions("hexray_VC_test" PRIVATE STM32H733xx)
+
+    # Controls MATLAB Simulation
+    set(TV_CAN_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/app")
+    add_custom_target("hexray_VC_can_utils_header" DEPENDS "${TV_CAN_INCLUDE_DIR}/app_canUtils.hpp")
+
+    file(GLOB_RECURSE TV_SRCS CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/app/controls/*.cpp"
+            "${SHARED_APP_INCLUDE_DIR_CPP}/app_pid.cpp"
+    )
+
+    # SIMULINK SHARED LIBRARY: cmake --build build_fw_test --target tv_controls_sim
+    set(TV_SIM_OUTPUT_DIR "${CMAKE_BINARY_DIR}/controls_sim")
+    add_library("tv_controls_sim" SHARED EXCLUDE_FROM_ALL ${TV_SRCS})
+    set_target_properties("tv_controls_sim" PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${TV_SIM_OUTPUT_DIR}"
+            LIBRARY_OUTPUT_DIRECTORY "${TV_SIM_OUTPUT_DIR}"
+            ARCHIVE_OUTPUT_DIRECTORY "${TV_SIM_OUTPUT_DIR}"
+            # Windows: tv_controls_sim.dll with the import library tv_controls_sim.lib
+            PREFIX ""
+            IMPORT_PREFIX ""
+            IMPORT_SUFFIX ".lib"
+            # macOS: record the absolute path as the install name, so the MEX file finds the .dylib without an rpath
+            INSTALL_NAME_DIR "${TV_SIM_OUTPUT_DIR}"
+            BUILD_WITH_INSTALL_NAME_DIR ON)
+
+    # Put it all together
+    target_include_directories("tv_controls_sim" PRIVATE "${INCLUDE_DIRS}" "${TV_CAN_INCLUDE_DIR}")
+    target_link_libraries("tv_controls_sim" PRIVATE "autodiff_interface" "eigen_interface" "m")
+    add_dependencies("tv_controls_sim" "hexray_VC_can_utils_header")
+    target_compile_options("tv_controls_sim" PRIVATE -O2)
+    target_compile_definitions("tv_controls_sim" PRIVATE EIGEN_NO_DEBUG)
+
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        if (WIN32)
+            # Link libgcc, libstdc++ and winpthread into the DLL, so it does not need the MinGW DLLs on the PATH
+            target_link_options("tv_controls_sim" PRIVATE -static)
+        else ()
+            target_link_options("tv_controls_sim" PRIVATE -static-libgcc -static-libstdc++)
+        endif ()
+    endif ()
+
+
+    # MATPLOTLIB TESTING (only when matplotlib-cpp could be configured, see cmake/matplotlib.cmake)
+    if (TARGET matplotlib_cpp)
+        add_executable(test_controls)
+        target_sources(test_controls PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/plot_tests.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/app/controls/estimation/tire_model.cpp"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/app/controls/allocation/optimizer.cpp"
+        )
+        target_include_directories(test_controls PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+                ${SHARED_UTIL_INCLUDE_DIR_CPP}
+                ${SHARED_IO_INCLUDE_DIR_CPP}
+        )
+        target_link_libraries(test_controls PRIVATE "matplotlib_cpp" "autodiff_interface")
+        target_compile_options(test_controls PRIVATE /Zi /bigobj)
+        target_link_options(test_controls PRIVATE /DEBUG /INCREMENTAL:NO)
+    endif ()
+    
     target_link_libraries("hexray_VC_test" PRIVATE "hexray_VC_commit_info" "hexray_VC_jsoncan" "m")
     target_compile_definitions("hexray_VC_test" PRIVATE STM32H733xx)
 

@@ -53,7 +53,7 @@ TEST_F(PIDFixture, one_time_step_classic)
     float setpoint = 2.0f;
     float input    = 1.0f;
     float out      = pid.compute(setpoint, input, 0.0f);
-    EXPECT_NEAR(out, 1.0, 1e-6f);
+    EXPECT_NEAR(out, 1.0f, 1e-6f);
 }
 
 TEST_F(PIDFixture, clamped_output_stability)

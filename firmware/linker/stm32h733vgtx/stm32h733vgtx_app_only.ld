@@ -62,6 +62,18 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH
 
+  /* Code that runs from ITCM. It must be copied from FLASH before use, see copyTcm() in the lib_tcm_h7. */
+  .itcm : ALIGN(8)
+  {
+    . += 8;
+    _sitcm = .;
+    *hexray_VC_app*/app/controls/*(.text .text*)
+    *(.itcm .itcm*)
+    . = ALIGN(8);
+    _eitcm = .;
+  } >ITCMRAM AT> FLASH
+  _siitcm = LOADADDR(.itcm) + (_sitcm - ADDR(.itcm));
+
   /* The program code and other data goes into FLASH */
   .text :
   {
@@ -176,5 +188,11 @@ SECTIONS
   .rtt (NOLOAD) :
   {
     KEEP(*(.rtt))
+  } >DTCMRAM
+
+  .dtcm (NOLOAD) : ALIGN(8)
+  {
+    KEEP(*(.dtcm))
+    . = ALIGN(8);
   } >DTCMRAM
 }

@@ -261,50 +261,6 @@
       "log_cycle_time": 1000
     }
   },
-  "VehicleDynamics": {
-    "msg_id": 510,
-    "cycle_time": 100,
-    "description": "Vehicle dynamics info",
-    "signals": {
-      "RegenEnabled": {
-        "bits": 1
-      },
-      "TorqueVectoringEnabled": {
-        "bits": 1
-      },
-      "VehicleVelocity": {
-        "bits": 8
-      },
-      "ReferenceYawRate": {
-        "min": -100,
-        "max": 100,
-        "resolution": 0.1,
-        "signed": true
-      },
-      "CorrectionYawRate": {
-        "min": -100,
-        "max": 100,
-        "resolution": 0.1,
-        "signed": true
-      },
-      "FrontYawMoment": {
-        "min": -100,
-        "max": 100,
-        "resolution": 0.1,
-        "signed": true
-      },
-      "RearYawMoment": {
-        "min": -100,
-        "max": 100,
-        "resolution": 0.1,
-        "signed": true
-      }
-    },
-    "data_capture": {
-      "telem_cycle_time": 1000,
-      "log_cycle_time": 1000
-    }
-  },
   "IMU1": {
     "msg_id": 511,
     "cycle_time": 10,
@@ -1305,6 +1261,454 @@
     "data_capture": {
       "telem_cycle_time": 1000,
       "log_cycle_time": 1000
+    }
+  },
+  "Controls1": {
+    "msg_id": 512,
+    "cycle_time": 100,
+    "description": "Controls: optimizer slip ratio setpoints and residuals, yaw rate controller, estimated tire states and measured slip ratios, pedal request, power limiter power",
+    "signals": {
+      "KappaSetpointFL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -0.5,
+        "max": 0.5,
+        "unit": ""
+      },
+      "KappaSetpointFR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -0.5,
+        "max": 0.5,
+        "unit": ""
+      },
+      "KappaSetpointRL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -0.5,
+        "max": 0.5,
+        "unit": ""
+      },
+      "KappaSetpointRR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -0.5,
+        "max": 0.5,
+        "unit": ""
+      },
+      "ResidualFx": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -100,
+        "max": 100,
+        "unit": "sqrt(W)*kN"
+      },
+      "ResidualMz": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -100,
+        "max": 100,
+        "unit": "sqrt(W)*kNm"
+      },
+      "FxSetpoint": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -10000,
+        "max": 10000,
+        "unit": "N"
+      },
+      "MzSetpoint": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -5000,
+        "max": 5000,
+        "unit": "Nm"
+      },
+      "FxPredicted": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -10000,
+        "max": 10000,
+        "unit": "N"
+      },
+      "MzPredicted": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -5000,
+        "max": 5000,
+        "unit": "Nm"
+      },
+      "YawRateRef": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -5,
+        "max": 5,
+        "unit": "rad/s"
+      },
+      "YawRateError": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -5,
+        "max": 5,
+        "unit": "rad/s"
+      },
+      "YawMomentRequest": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -5000,
+        "max": 5000,
+        "unit": "Nm"
+      },
+      "Beta": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": "rad"
+      },
+      "AlphaFL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": "rad"
+      },
+      "AlphaFR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": "rad"
+      },
+      "AlphaRL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": "rad"
+      },
+      "AlphaRR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": "rad"
+      },
+      "FzFL": {
+        "resolution": 0.5,
+        "min": 0,
+        "max": 5000,
+        "unit": "N"
+      },
+      "FzFR": {
+        "resolution": 0.5,
+        "min": 0,
+        "max": 5000,
+        "unit": "N"
+      },
+      "FzRL": {
+        "resolution": 0.5,
+        "min": 0,
+        "max": 5000,
+        "unit": "N"
+      },
+      "FzRR": {
+        "resolution": 0.5,
+        "min": 0,
+        "max": 5000,
+        "unit": "N"
+      },
+      "KappaMeasuredFL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": ""
+      },
+      "KappaMeasuredFR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": ""
+      },
+      "KappaMeasuredRL": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": ""
+      },
+      "KappaMeasuredRR": {
+        "resolution": 0.0001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": ""
+      },
+      "AccelRequest": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -1,
+        "max": 1,
+        "unit": ""
+      },
+      "BrakePedalPercentage": {
+        "resolution": 0.1,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "DesiredPower": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -100000,
+        "max": 100000,
+        "unit": "W"
+      },
+      "LimitedPower": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -100000,
+        "max": 100000,
+        "unit": "W"
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 500,
+      "log_cycle_time": 500
+    }
+  },
+  "Controls2": {
+    "msg_id": 513,
+    "cycle_time": 100,
+    "description": "Controls: per-motor torque limits, speed controller torques and feedforward, motor speed setpoints, vehicle state estimator (EKF)",
+    "signals": {
+      "TorqueMaxFL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMaxFR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMaxRL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMaxRR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMinFL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMinFR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMinRL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TorqueMinRR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "DesiredTorqueFL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "DesiredTorqueFR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "DesiredTorqueRL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "DesiredTorqueRR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TireFfbTorqueFL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TireFfbTorqueFR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TireFfbTorqueRL": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "TireFfbTorqueRR": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -25,
+        "max": 25,
+        "unit": "Nm"
+      },
+      "MotorRpmSetpointFL": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "MotorRpmSetpointFR": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "MotorRpmSetpointRL": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "MotorRpmSetpointRR": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "EkfEstVx": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -10,
+        "max": 60,
+        "unit": "m/s"
+      },
+      "EkfEstVy": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -20,
+        "max": 20,
+        "unit": "m/s"
+      },
+      "EkfPredVx": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -10,
+        "max": 60,
+        "unit": "m/s"
+      },
+      "EkfPredVy": {
+        "resolution": 0.01,
+        "signed": true,
+        "min": -20,
+        "max": 20,
+        "unit": "m/s"
+      },
+      "EkfPredMotorRpmFL": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "EkfPredMotorRpmFR": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "EkfPredMotorRpmRL": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "EkfPredMotorRpmRR": {
+        "resolution": 0.5,
+        "signed": true,
+        "min": -1000,
+        "max": 25000,
+        "unit": "rpm"
+      },
+      "EkfCovVxVx": {
+        "resolution": 0.001,
+        "min": 0,
+        "max": 100,
+        "unit": "(m/s)^2"
+      },
+      "EkfCovVxVy": {
+        "resolution": 0.001,
+        "signed": true,
+        "min": -100,
+        "max": 100,
+        "unit": "(m/s)^2"
+      },
+      "EkfCovVyVy": {
+        "resolution": 0.001,
+        "min": 0,
+        "max": 100,
+        "unit": "(m/s)^2"
+      },
+      "EkfZeroVxActive": {
+        "bits": 1
+      },
+      "EkfZeroVyActive": {
+        "bits": 1
+      }
+    },
+    "data_capture": {
+      "telem_cycle_time": 500,
+      "log_cycle_time": 500
     }
   }
 }
