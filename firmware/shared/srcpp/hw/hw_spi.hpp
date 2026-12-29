@@ -44,7 +44,6 @@ class bus
 };
 
 // Buffers for DMA transfers. Max size for DMA transfer is 256 bytes.
-// H7 has cache so these must be placed in a non-cacheable memory section
 struct DmaBuffers
 {
     uint8_t tx[256];
@@ -54,12 +53,18 @@ struct DmaBuffers
 class device
 {
   public:
+#ifdef STM32H733xx
+    // H7 has data cache so the DMA buffers must be passed in from a non-cacheable memory section
     constexpr device(
         const bus                 &bus_in,
         const std::optional<gpio> &nss_in,
         const uint32_t             timeoutMs_in,
         DmaBuffers                *dma_buffers_in = nullptr)
       : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in), dma_buffers(dma_buffers_in)
+#else
+    constexpr device(const bus &bus_in, const std::optional<gpio> &nss_in, const uint32_t timeoutMs_in)
+      : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in), dma_buffers(&own_dma_buffers)
+#endif
     {
         if (nss.has_value())
         {
@@ -122,7 +127,10 @@ class device
     const bus                &parent_bus;
     const std::optional<gpio> nss;
     uint32_t                  timeoutMs;
-    DmaBuffers               *dma_buffers; // nullptr if the device does not use DMA
+#ifndef STM32H733xx
+    mutable DmaBuffers own_dma_buffers{};
+#endif
+    DmaBuffers *dma_buffers; // nullptr on H7 if the device does not use DMA
 
     void enableNss() const;
     void disableNss() const;

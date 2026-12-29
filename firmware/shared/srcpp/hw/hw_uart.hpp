@@ -87,6 +87,7 @@ class Uart
     /**
      * Receives an amount of data in non-blocking mode. Will fire the configured RX callback when complete.
      * @param rx Pointer to data buffer.
+     * @note H7 has data cache so with callback_dma, rx must be in a non-cacheable memory section.
      */
     std::expected<void, ErrorCode> receiveCallback(std::span<uint8_t> rx) const;
 
