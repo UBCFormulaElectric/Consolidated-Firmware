@@ -43,11 +43,23 @@ class bus
     mutable TaskHandle_t taskInProgress{ nullptr }; // Task currently performing a transaction.
 };
 
+// Buffers for DMA transfers. Max size for DMA transfer is 256 bytes.
+// H7 has cache so these must be placed in a non-cacheable memory section
+struct DmaBuffers
+{
+    uint8_t tx[256];
+    uint8_t rx[256];
+};
+
 class device
 {
   public:
-    constexpr device(const bus &bus_in, const std::optional<gpio> &nss_in, const uint32_t timeoutMs_in)
-      : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in)
+    constexpr device(
+        const bus                 &bus_in,
+        const std::optional<gpio> &nss_in,
+        const uint32_t             timeoutMs_in,
+        DmaBuffers                *dma_buffers_in = nullptr)
+      : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in), dma_buffers(dma_buffers_in)
     {
         if (nss.has_value())
         {
@@ -81,16 +93,18 @@ class device
     /**
      * @brief Transmit data over SPI using DMA.
      * @param tx Buffer to transmit. Must be <= 256 bytes.
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if tx is too large, BUSY if another transfer is in flight,
-     *         TIMEOUT if the transfer does not complete within timeoutMs, ERROR on hardware fault.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or tx is too large, BUSY if another
+     *         transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
+     *         ERROR on hardware fault.
      */
     [[nodiscard]] result<void> transmitDma(std::span<const uint8_t> tx) const;
 
     /**
      * @brief Receive data over SPI using DMA.
      * @param rx Buffer to fill. Must be <= 256 bytes
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if rx is too large, BUSY if another transfer is in flight,
-     *         TIMEOUT if the transfer does not complete within timeoutMs, ERROR on hardware fault.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or rx is too large, BUSY if another
+     *         transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
+     *         ERROR on hardware fault.
      */
     [[nodiscard]] result<void> receiveDma(std::span<uint8_t> rx) const;
 
@@ -98,8 +112,9 @@ class device
      * @brief Transmit then receive over SPI using DMA, while keeping NSS asserted.
      * @param tx Command bytes to transmit first.
      * @param rx Buffer for the response. tx.size() + rx.size() must be <= 256 bytes.
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if combined size is too large, BUSY if another transfer
-     *         is in flight, TIMEOUT if the transfer does not complete within timeoutMs, ERROR on fault.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or combined size is too large, BUSY if
+     *         another transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
+     *         ERROR on fault.
      */
     [[nodiscard]] result<void> transmitThenReceiveDma(std::span<const uint8_t> tx, std::span<uint8_t> rx) const;
 
@@ -107,11 +122,7 @@ class device
     const bus                &parent_bus;
     const std::optional<gpio> nss;
     uint32_t                  timeoutMs;
-
-    // Scratch buffers for DMA transfers. Live in AXI SRAM (.bss section) because globals on this MCU
-    // default there and DMA cannot reach DTCM. Size caps every DMA transfer at 256 bytes.
-    mutable uint8_t dma_tx_buf[256]{};
-    mutable uint8_t dma_rx_buf[256]{};
+    DmaBuffers               *dma_buffers; // nullptr if the device does not use DMA
 
     void enableNss() const;
     void disableNss() const;
