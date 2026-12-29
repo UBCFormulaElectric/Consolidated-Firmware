@@ -53,12 +53,16 @@ static hw::rtos::StaticTask TaskCanRx(osPriorityBelowNormal, "TaskCanRx", tasks_
 static hw::rtos::StaticTask TaskCanTx(osPriorityBelowNormal, "TaskCanTx", tasks_canTx, TaskCanTxStack);
 static hw::rtos::StaticTask TaskDefault(osPriorityAboveNormal, "TaskDefault", tasks_default, TaskDefaultStack);
 
+void tasks_preInit()
+{
+    hw_hardFaultHandler_init();
+    hw::mpu::init();
+}
+
 [[noreturn]] void tasks_init()
 {
     SEGGER_SYSVIEW_Conf();
     LOG_INFO("h7dev reset!");
-    hw_hardFaultHandler_init();
-    hw::mpu::init();
     hw::can::fdcan1.init();
     hw::can::fdcan2.init();
     can_tx_queue.init();

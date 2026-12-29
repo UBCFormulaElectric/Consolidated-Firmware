@@ -9,6 +9,7 @@
 #include "io_log.hpp"
 #include "hw_usb.hpp"
 #include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 
 #include <cassert>
 #include "hw_pwmOutput.hpp"
@@ -232,6 +233,7 @@ static hw::rtos::StaticTask                        TaskChimera(
 void tasks_preInit()
 {
     hw_hardFaultHandler_init();
+    hw::mpu::init();
 }
 char USBD_PRODUCT_STRING_FS[] = "vc";
 

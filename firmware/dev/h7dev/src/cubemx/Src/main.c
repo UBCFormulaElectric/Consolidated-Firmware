@@ -107,6 +107,7 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 int main(void)
 {
     /* USER CODE BEGIN 1 */
+    tasks_preInit();
     /* USER CODE END 1 */
 
     /* Enable the CPU Cache */
