@@ -160,7 +160,7 @@ void init()
     HAL_MPU_Disable();
 
     // Clear all MPU regions.
-    for (uint32_t region = MPU_REGION_NUMBER0; region <= MPU_REGION_NUMBER11; region++)
+    for (uint32_t region = MPU_REGION_NUMBER0; region <= MPU_REGION_NUMBER7; region++)
     {
         ARM_MPU_ClrRegion(region);
     }
