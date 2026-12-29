@@ -70,9 +70,8 @@ class StaticTask
 
     void start() const
     {
-#if defined(STM32H733xx) && !defined(IS_BOOTLOADER)
+#ifdef STM32H733xx
         // H7 has no stack limit registers so each task has an MPU guard region
-        // The bootloader does not enable the MPU so it has no guards
         hw::mpu::addStackGuard(stack_.guard);
 #endif
         id_ = osThreadNew(fn_, argument_, &attr_);
