@@ -98,7 +98,6 @@ function(stm32h7_boot_binary
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_error.cpp"
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_can_hx.cpp"
             "${SHARED_HW_INCLUDE_DIR_CPP}/hw_bootup.cpp"
-            "${SHARED_HW_INCLUDE_DIR_CPP}/hw_mpu.cpp"
     )
 
     list(APPEND INCLUDE_DIRS
@@ -142,7 +141,7 @@ function(stm32h7_boot_binary
             "cm7"
     )
     target_link_libraries("${BOOT_NAME}.elf" PRIVATE "${BOOT_NAME}_stm32")
-    target_compile_definitions("${BOOT_NAME}.elf" PRIVATE "${CONFIG_DEFINE}")
+    target_compile_definitions("${BOOT_NAME}.elf" PRIVATE "${CONFIG_DEFINE}" IS_BOOTLOADER)
 endfunction()
 
 message("  🔃 Registered stm32h5_boot_binary() function")

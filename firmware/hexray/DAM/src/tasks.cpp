@@ -360,7 +360,9 @@ static void DAM_StartAllTasks()
 
 void tasks_preInit()
 {
+#ifdef BOOTLOAD
     hw::bootup::enableInterruptsForApp();
+#endif
     hw_hardFaultHandler_init();
     hw::mpu::init();
 }
