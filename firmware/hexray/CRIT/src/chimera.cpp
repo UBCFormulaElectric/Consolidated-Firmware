@@ -7,6 +7,8 @@
 #include <crit.pb.h>
 #include "hw_usb.hpp"
 #include "hw_rtosTaskHandler.hpp"
+#include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 #include <cassert>
 #include "hw_pwmOutputs.hpp"
 
@@ -117,7 +119,11 @@ static hw::rtos::StaticTask                        TaskChimera(
     [](void *) { chimera_v2::task(crit_config); },
     chimeraStack);
 
-void tasks_preInit() {}
+void tasks_preInit()
+{
+    hw_hardFaultHandler_init();
+    hw::mpu::init();
+}
 char USBD_PRODUCT_STRING_FS[] = "crit";
 
 [[noreturn]] void tasks_init()
