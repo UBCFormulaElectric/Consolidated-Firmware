@@ -187,8 +187,8 @@ void init()
     HAL_MPU_ConfigRegion(&sram);
 
     // Region 1:
-    // OTP, read-only area, UID and calibration data are normal, non-cacheable, read-only memory that cannot execute instructions
-    // Covers 0x08FFF000-0x08FFFFFF
+    // OTP, read-only area, UID and calibration data are normal, non-cacheable, read-only memory that cannot execute
+    // instructions Covers 0x08FFF000-0x08FFFFFF
     MPU_Region_InitTypeDef otp{};
     otp.Enable           = MPU_REGION_ENABLE;
     otp.Number           = MPU_REGION_NUMBER1;

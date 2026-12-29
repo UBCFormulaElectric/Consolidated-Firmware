@@ -13,7 +13,6 @@ void hw::bootup::setBootRequest(const BootRequest request)
     // Make sure write back occures otherwise cached boot request is lost on reset
     SCB_CleanDCache_by_Addr((uint32_t *)&boot_request, sizeof(boot_request));
 #endif
-
 }
 
 hw::bootup::BootRequest hw::bootup::getBootRequest()
