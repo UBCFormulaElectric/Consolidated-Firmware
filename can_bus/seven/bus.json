@@ -2,13 +2,13 @@
   "forwarders": [
     {
       "forwarder": "BMS",
-      "bus1": "FDCAN",
+      "bus1": "VEH",
       "bus2": "charger"
     }
   ],
   "buses": [
     {
-      "name": "FDCAN",
+      "name": "VEH",
       "nodes": [
         "VC",
         "BMS",
