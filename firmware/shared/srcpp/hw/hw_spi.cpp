@@ -205,12 +205,12 @@ result<void> device::receive(std::span<uint8_t> rx) const
 
 /* ------------------------------ DMA methods ----------------------------- */
 // These mirror transmit/receive/transmitThenReceive but use HAL_SPI_*_DMA under the hood. The TX path
-// stages caller data through dma_buffers->tx, RX path copies out of dma_buffers->rx after completion. The bus's
+// stages caller data through tx_dma_buffer, RX path copies out of rx_dma_buffer after completion. The bus's
 // taskInProgress handle still serializes all transfers across all DMA/IT methods on the same bus.
 
 result<void> device::transmitDma(const std::span<const uint8_t> tx) const
 {
-    if (dma_buffers == nullptr || tx.size() > sizeof(dma_buffers->tx))
+    if (tx.size() > tx_dma_buffer.size())
     {
         return std::unexpected(ErrorCode::INVALID_ARGS);
     }
@@ -235,11 +235,11 @@ result<void> device::transmitDma(const std::span<const uint8_t> tx) const
     parent_bus.taskInProgress = xTaskGetCurrentTaskHandle();
 
     // Stage TX into the device-owned buffer so DMA reads from a known location.
-    std::memcpy(dma_buffers->tx, tx.data(), tx.size());
+    std::memcpy(tx_dma_buffer.data(), tx.data(), tx.size());
 
     enableNss();
     auto exit = hw::utils::convertHalStatus(
-        HAL_SPI_Transmit_DMA(&parent_bus.handle, dma_buffers->tx, static_cast<uint16_t>(tx.size())));
+        HAL_SPI_Transmit_DMA(&parent_bus.handle, tx_dma_buffer.data(), static_cast<uint16_t>(tx.size())));
     if (not exit.has_value())
     {
         // DMA kickoff failed: release the bus and bail.
@@ -255,7 +255,7 @@ result<void> device::transmitDma(const std::span<const uint8_t> tx) const
 
 result<void> device::receiveDma(const std::span<uint8_t> rx) const
 {
-    if (dma_buffers == nullptr || rx.size() > sizeof(dma_buffers->rx))
+    if (rx.size() > rx_dma_buffer.size())
     {
         return std::unexpected(ErrorCode::INVALID_ARGS);
     }
@@ -278,7 +278,7 @@ result<void> device::receiveDma(const std::span<uint8_t> rx) const
 
     enableNss();
     auto exit = hw::utils::convertHalStatus(
-        HAL_SPI_Receive_DMA(&parent_bus.handle, dma_buffers->rx, static_cast<uint16_t>(rx.size())));
+        HAL_SPI_Receive_DMA(&parent_bus.handle, rx_dma_buffer.data(), static_cast<uint16_t>(rx.size())));
     if (not exit.has_value())
     {
         parent_bus.taskInProgress = nullptr;
@@ -290,8 +290,8 @@ result<void> device::receiveDma(const std::span<uint8_t> rx) const
     disableNss();
     if (exit)
     {
-        // DMA wrote into dma_buffers->rx; surface it to the caller's span.
-        std::memcpy(rx.data(), dma_buffers->rx, rx.size());
+        // DMA wrote into rx_dma_buffer; surface it to the caller's span.
+        std::memcpy(rx.data(), rx_dma_buffer.data(), rx.size());
     }
     return exit;
 }
@@ -302,25 +302,25 @@ result<void> device::receiveDma(const std::span<uint8_t> rx) const
     // SPI is full-duplex: to clock in rx.size() bytes we must clock out the same number. Build a single
     // TX frame = [cmd bytes][zero-padded dummy bytes for the read phase].
     const auto combined = static_cast<uint16_t>(tx.size() + rx.size());
-    if (dma_buffers == nullptr || combined > MAX_SPI_BUFFER)
+    if (combined > tx_dma_buffer.size() || combined > rx_dma_buffer.size())
     {
         return std::unexpected(ErrorCode::INVALID_ARGS);
     }
 
-    std::memset(dma_buffers->tx, 0, combined);
-    std::memcpy(dma_buffers->tx, tx.data(), tx.size());
+    std::memset(tx_dma_buffer.data(), 0, combined);
+    std::memcpy(tx_dma_buffer.data(), tx.data(), tx.size());
 
     if (osKernelGetState() != taskSCHEDULER_RUNNING || xPortIsInsideInterrupt())
     {
         // No scheduler / inside ISR: can't block on a notification, fall back to polled HAL.
         enableNss();
-        const auto exit = hw::utils::convertHalStatus(
-            HAL_SPI_TransmitReceive(&parent_bus.handle, dma_buffers->tx, dma_buffers->rx, combined, timeoutMs));
+        const auto exit = hw::utils::convertHalStatus(HAL_SPI_TransmitReceive(
+            &parent_bus.handle, tx_dma_buffer.data(), rx_dma_buffer.data(), combined, timeoutMs));
         disableNss();
 
         // The first tx.size() RX bytes are clocked in during the command phase (garbage from the slave's
         // perspective). The real response lives at offset tx.size().
-        std::memcpy(rx.data(), dma_buffers->rx + tx.size(), rx.size());
+        std::memcpy(rx.data(), rx_dma_buffer.data() + tx.size(), rx.size());
         return exit;
     }
 
@@ -332,7 +332,7 @@ result<void> device::receiveDma(const std::span<uint8_t> rx) const
 
     enableNss();
     auto exit = hw::utils::convertHalStatus(
-        HAL_SPI_TransmitReceive_DMA(&parent_bus.handle, dma_buffers->tx, dma_buffers->rx, combined));
+        HAL_SPI_TransmitReceive_DMA(&parent_bus.handle, tx_dma_buffer.data(), rx_dma_buffer.data(), combined));
     if (not exit.has_value())
     {
         parent_bus.taskInProgress = nullptr;
@@ -348,7 +348,7 @@ result<void> device::receiveDma(const std::span<uint8_t> rx) const
     }
 
     // Slice out the response, discarding the leading command-phase bytes.
-    std::memcpy(rx.data(), dma_buffers->rx + tx.size(), rx.size());
+    std::memcpy(rx.data(), rx_dma_buffer.data() + tx.size(), rx.size());
     return {};
 }
 

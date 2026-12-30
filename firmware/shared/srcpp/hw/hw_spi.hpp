@@ -43,27 +43,30 @@ class bus
     mutable TaskHandle_t taskInProgress{ nullptr }; // Task currently performing a transaction.
 };
 
-// Buffers for DMA transfers. Max size for DMA transfer is 256 bytes.
-struct DmaBuffers
-{
-    uint8_t tx[256];
-    uint8_t rx[256];
-};
-
 class device
 {
   public:
 #ifdef STM32H733xx
     // H7 has data cache so the DMA buffers must be passed in from a non-cacheable memory section
+    // Leave a buffer empty if the device does not use DMA in that direction
     constexpr device(
         const bus                 &bus_in,
         const std::optional<gpio> &nss_in,
         const uint32_t             timeoutMs_in,
-        DmaBuffers                *dma_buffers_in = nullptr)
-      : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in), dma_buffers(dma_buffers_in)
+        const std::span<uint8_t>   tx_dma_buffer_in = {},
+        const std::span<uint8_t>   rx_dma_buffer_in = {})
+      : parent_bus(bus_in),
+        nss(nss_in),
+        timeoutMs(timeoutMs_in),
+        tx_dma_buffer(tx_dma_buffer_in),
+        rx_dma_buffer(rx_dma_buffer_in)
 #else
     constexpr device(const bus &bus_in, const std::optional<gpio> &nss_in, const uint32_t timeoutMs_in)
-      : parent_bus(bus_in), nss(nss_in), timeoutMs(timeoutMs_in), dma_buffers(&own_dma_buffers)
+      : parent_bus(bus_in),
+        nss(nss_in),
+        timeoutMs(timeoutMs_in),
+        tx_dma_buffer(own_tx_dma_buffer),
+        rx_dma_buffer(own_rx_dma_buffer)
 #endif
     {
         if (nss.has_value())
@@ -97,8 +100,8 @@ class device
 
     /**
      * @brief Transmit data over SPI using DMA.
-     * @param tx Buffer to transmit. Must be <= 256 bytes.
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or tx is too large, BUSY if another
+     * @param tx Buffer to transmit. Must fit in the TX DMA buffer.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if tx does not fit in the TX DMA buffer, BUSY if another
      *         transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
      *         ERROR on hardware fault.
      */
@@ -106,8 +109,8 @@ class device
 
     /**
      * @brief Receive data over SPI using DMA.
-     * @param rx Buffer to fill. Must be <= 256 bytes
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or rx is too large, BUSY if another
+     * @param rx Buffer to fill. Must fit in the RX DMA buffer.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if rx does not fit in the RX DMA buffer, BUSY if another
      *         transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
      *         ERROR on hardware fault.
      */
@@ -116,8 +119,8 @@ class device
     /**
      * @brief Transmit then receive over SPI using DMA, while keeping NSS asserted.
      * @param tx Command bytes to transmit first.
-     * @param rx Buffer for the response. tx.size() + rx.size() must be <= 256 bytes.
-     * @return EXIT_CODE_OK on success, INVALID_ARGS if no DMA buffers or combined size is too large, BUSY if
+     * @param rx Buffer for the response. tx.size() + rx.size() must fit in both DMA buffers.
+     * @return EXIT_CODE_OK on success, INVALID_ARGS if the combined size does not fit in both DMA buffers, BUSY if
      *         another transfer is in flight, TIMEOUT if the transfer does not complete within timeoutMs,
      *         ERROR on fault.
      */
@@ -128,9 +131,11 @@ class device
     const std::optional<gpio> nss;
     uint32_t                  timeoutMs;
 #ifndef STM32H733xx
-    mutable DmaBuffers own_dma_buffers{};
+    mutable uint8_t own_tx_dma_buffer[256]{};
+    mutable uint8_t own_rx_dma_buffer[256]{};
 #endif
-    DmaBuffers *dma_buffers; // nullptr on H7 if the device does not use DMA
+    std::span<uint8_t> tx_dma_buffer; // Empty on H7 if the device does not transmit with DMA
+    std::span<uint8_t> rx_dma_buffer; // Empty on H7 if the device does not receive with DMA
 
     void enableNss() const;
     void disableNss() const;
