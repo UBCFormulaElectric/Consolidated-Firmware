@@ -5,6 +5,7 @@
 
 #include "hw_hal.hpp"
 #include "util_errorCodes.hpp"
+#include "util_utils.hpp"
 
 /**
  * STM32 CORDIC co-processor driver
@@ -39,7 +40,7 @@ inline constexpr uint32_t CSR_FIXED_FIELDS = PRECISION | CORDIC_INSIZE_32BITS | 
 // writes so it forces the next write. This allows multiple operations and not just be restricted to sin or cosine
 // for example. It must be one variable for the whole program so every file that calls calculate() sees the CSR value
 // the others wrote.
-inline uint32_t current_csr = 0U;
+DTCM_BSS inline uint32_t current_csr = 0U;
 
 /**
  * Configures the CORDIC (precision, data sizes) through the HAL

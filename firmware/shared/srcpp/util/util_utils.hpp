@@ -147,3 +147,18 @@ static inline int IS_DEBUGGER_PRESENT(void)
 #error "TARGET_EMBEDDED or TARGET_TEST must be defined"
 #endif
 #undef ERROR
+
+#if defined(TARGET_EMBEDDED) && defined(STM32H733xx)
+#define TCM_STRINGIFY_IMPL(x) #x
+#define TCM_STRINGIFY(x) TCM_STRINGIFY_IMPL(x)
+// Give each declaration its own subsection so inline, const, and mutable variables do not hit GCC section
+// type conflicts in the same translation unit, and --gc-sections can discard unused symbols individually.
+// DTCM_BSS uses a .bss.* prefix so GCC enforces zero-initialization at compile time and stores zero bytes in Flash.
+#define ITCM __attribute__((section(".itcm." __FILE_NAME__ ":" TCM_STRINGIFY(__LINE__))))
+#define DTCM __attribute__((section(".dtcm." __FILE_NAME__ ":" TCM_STRINGIFY(__LINE__))))
+#define DTCM_BSS __attribute__((section(".bss.dtcm." __FILE_NAME__ ":" TCM_STRINGIFY(__LINE__))))
+#else
+#define ITCM
+#define DTCM
+#define DTCM_BSS
+#endif
