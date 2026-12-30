@@ -1,13 +1,14 @@
 #include "hw_spis.hpp"
 #include "hw_gpios.hpp"
 #include "main.h"
+#include "util_utils.hpp"
 
 #include <cassert>
 
 static constexpr uint32_t ADBMS_SPI_TIMEOUT_MS = 100;
 
-__attribute__((section(".dma_buffers"))) static hw::spi::DmaBuffers adbms_ls_dma;
-__attribute__((section(".dma_buffers"))) static hw::spi::DmaBuffers adbms_hs_dma;
+DMA_BUFFER static hw::spi::DmaBuffers adbms_ls_dma;
+DMA_BUFFER static hw::spi::DmaBuffers adbms_hs_dma;
 
 static hw::spi::bus   isospi_bus(hspi4);
 const hw::spi::device adbms_spi_ls(isospi_bus, spi_cs_ls, ADBMS_SPI_TIMEOUT_MS, &adbms_ls_dma);

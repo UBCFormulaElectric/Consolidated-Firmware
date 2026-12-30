@@ -9,6 +9,7 @@ extern "C"
 
 #include "hw_uarts.hpp"
 #include "util_units.hpp"
+#include "util_utils.hpp"
 
 constexpr int UART_RX_PACKET_SIZE = 128; // Size of each received UART packet, in bytes
 constexpr int QUEUE_MAX_SIZE      = 32;  // 128 * 32 = 4096 which is SBG_ECOM_MAX_BUFFER_SIZE
@@ -18,8 +19,7 @@ namespace io::sbgEllipse
 
 static SbgInterface                          abg_interface; // Handle for interface (abgs gon want us w this handle)
 static SbgEComHandle                         com_handle;    // Handle for comms
-__attribute__((
-    section(".dma_buffers"))) static uint8_t uart_dma_buf[UART_RX_PACKET_SIZE]; // Buffer to hold last RXed UART packet
+DMA_BUFFER static uint8_t                    uart_dma_buf[UART_RX_PACKET_SIZE]; // Buffer to hold last RXed UART packet
 static SensorData                            sensor_data;                       // Struct of all sensor data
 
 static StaticStreamBuffer_t uart_sbuf_ctrl;

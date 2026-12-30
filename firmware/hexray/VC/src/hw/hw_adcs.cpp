@@ -1,8 +1,9 @@
 #include "hw_adcs.hpp"
 #include "main.h"
+#include "util_utils.hpp"
 
-__attribute__((section(".dma_buffers"))) static hw::RawAdcBuf<6> adc1_raw;
-__attribute__((section(".dma_buffers"))) static hw::RawAdcBuf<5> adc2_raw;
+DMA_BUFFER static hw::RawAdcBuf<6> adc1_raw;
+DMA_BUFFER static hw::RawAdcBuf<5> adc2_raw;
 
 constexpr hw::adcchip<6> Adc_Chip1{ hadc1, htim3, adc1_raw };
 constexpr hw::adcchip<5> Adc_Chip2{ hadc2, htim3, adc2_raw };

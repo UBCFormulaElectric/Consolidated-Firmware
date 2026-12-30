@@ -147,3 +147,9 @@ static inline int IS_DEBUGGER_PRESENT(void)
 #error "TARGET_EMBEDDED or TARGET_TEST must be defined"
 #endif
 #undef ERROR
+
+#if defined(TARGET_EMBEDDED) && defined(STM32H733xx)
+#define DMA_BUFFER __attribute__((section(".dma_buffers")))
+#else
+#define DMA_BUFFER
+#endif
