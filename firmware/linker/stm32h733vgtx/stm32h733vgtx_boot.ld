@@ -26,6 +26,8 @@ SECTIONS
     . = ALIGN(4);
     *(.text)           /* .text sections (code) */
     *(.text*)          /* .text* sections (code) */
+    *(.itcm)           /* fallback for ITCM-tagged code in boot */
+    *(.itcm*)
     *(.glue_7)         /* glue arm to thumb code */
     *(.glue_7t)        /* glue thumb to arm code */
     *(.eh_frame)
@@ -86,6 +88,8 @@ SECTIONS
     _sdata = .;        /* create a global symbol at data start */
     *(.data)           /* .data sections */
     *(.data*)          /* .data* sections */
+    *(.dtcm)           /* fallback for DTCM-tagged data in boot */
+    *(.dtcm*)
     *(.RamFunc)        /* .RamFunc sections */
     *(.RamFunc*)       /* .RamFunc* sections */
 
@@ -129,4 +133,14 @@ SECTIONS
   }
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
+
+  /* Bootloader does not currently use TCM; empty ranges keep copyTcm() in lib_tcm_h7 a no-op. */
+  itcm_start      = 0;
+  itcm_end        = 0;
+  itcm_load_start = 0;
+  dtcm_start      = 0;
+  dtcm_end        = 0;
+  dtcm_load_start = 0;
+  dtcm_bss_start  = 0;
+  dtcm_bss_end    = 0;
 }

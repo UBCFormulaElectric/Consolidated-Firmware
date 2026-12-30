@@ -2,9 +2,9 @@
 #include <cstring>
 
 // From the linker script
-extern "C" [[gnu::weak]] uint32_t itcm_start, itcm_end, itcm_load_start;
-extern "C" [[gnu::weak]] uint32_t dtcm_start, dtcm_end, dtcm_load_start;
-extern "C" [[gnu::weak]] uint32_t dtcm_bss_start, dtcm_bss_end;
+extern "C" uint32_t itcm_start, itcm_end, itcm_load_start;
+extern "C" uint32_t dtcm_start, dtcm_end, dtcm_load_start;
+extern "C" uint32_t dtcm_bss_start, dtcm_bss_end;
 
 /**
  * Copy the app code that we specify in the linker script into TCM (Tightly Coupled Memory). This copy is done
@@ -36,9 +36,6 @@ extern "C" [[gnu::weak]] uint32_t dtcm_bss_start, dtcm_bss_end;
  */
 static void copyRegion(uint32_t *dst_start, uint32_t *dst_end, uint32_t *src_start)
 {
-    if (dst_start == nullptr || dst_end == nullptr || src_start == nullptr)
-        return;
-
     const auto size = reinterpret_cast<uintptr_t>(dst_end) - reinterpret_cast<uintptr_t>(dst_start);
 
     if (size == 0U)
@@ -49,9 +46,6 @@ static void copyRegion(uint32_t *dst_start, uint32_t *dst_end, uint32_t *src_sta
 
 static void zeroRegion(uint32_t *dst_start, uint32_t *dst_end)
 {
-    if (dst_start == nullptr || dst_end == nullptr)
-        return;
-
     const auto size = reinterpret_cast<uintptr_t>(dst_end) - reinterpret_cast<uintptr_t>(dst_start);
 
     if (size == 0U)
