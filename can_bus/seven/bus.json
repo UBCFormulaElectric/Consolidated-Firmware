@@ -1,0 +1,43 @@
+{
+  "forwarders": [
+    {
+      "forwarder": "BMS",
+      "bus1": "VEH",
+      "bus2": "charger"
+    }
+  ],
+  "buses": [
+    {
+      "name": "VEH",
+      "nodes": [
+        "VC",
+        "BMS",
+        "DAM",
+        "DIM",
+        "FSM",
+        "RSM",
+        "DAMLogger"
+      ],
+      "bus_speed": 1000,
+      "modes": [
+        "DEFAULT",
+        "DEBUG"
+      ],
+      "default_mode": "DEFAULT",
+      "fd": true
+    },
+    {
+      "name": "charger",
+      "nodes": [
+        "BMS"
+      ],
+      "bus_speed": 500,
+      "modes": [
+        "DEFAULT",
+        "DEBUG"
+      ],
+      "default_mode": "DEFAULT"
+    }
+  ],
+  "loggers": []
+}
