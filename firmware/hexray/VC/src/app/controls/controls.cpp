@@ -163,8 +163,8 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     const wheel_set<float>       &motor_omega_radps = state.motor_omega_radps;
     const wheel_set<float>       &alpha_rad         = state.alpha;
     const wheel_set<Pair<float>> &v_wheel_mps       = state.v_tire;
-    const wheel_set<float> vx_wheel_mps = { v_wheel_mps.fl.x, v_wheel_mps.fr.x, v_wheel_mps.rl.x, v_wheel_mps.rr.x };
-    const wheel_set<float> &fz_N        = state.wheel_Fz_N; // shared by the speed setpoints and the tire model
+    const wheel_set<float>  vx_wheel_mps = { v_wheel_mps.fl.x, v_wheel_mps.fr.x, v_wheel_mps.rl.x, v_wheel_mps.rr.x };
+    const wheel_set<float> &fz_N         = state.wheel_Fz_N; // shared by the speed setpoints and the tire model
 
     // Tire model at the slip ratio setpoints (same operating point as the allocator), for the tire feedforward
     const wheel_set<Pair<float>> tire_forces_N = estimation::tireForces_N(fz_N, alpha_rad, control.kappa_setpoints);

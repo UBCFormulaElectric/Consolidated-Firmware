@@ -46,8 +46,8 @@ namespace state_estimator
     using Covariance = Filter::N_N;
 
     [[nodiscard]] const VehicleState &estimate(const Measurements &meas);
-    [[nodiscard]] const Covariance &covariance();
-    void                            resetFilter();
+    [[nodiscard]] const Covariance   &covariance();
+    void                              resetFilter();
     // if you want to reset, just reconstruct the object
 }; // namespace state_estimator
 } // namespace app::controls::estimation

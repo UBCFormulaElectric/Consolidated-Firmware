@@ -40,8 +40,14 @@ namespace
 
     // AERODYNAMIC EFFECTS
     // these might use internal state later??
-    [[nodiscard]] constexpr float dynamicCOPFront() { return 1.0f - params::COP_REAR; }
-    [[nodiscard]] constexpr float dynamicCOPRight() { return params::COP_RIGHT; }
+    [[nodiscard]] constexpr float dynamicCOPFront()
+    {
+        return 1.0f - params::COP_REAR;
+    }
+    [[nodiscard]] constexpr float dynamicCOPRight()
+    {
+        return params::COP_RIGHT;
+    }
     [[nodiscard, maybe_unused]] constexpr float estDragFx_N(const float vx_mps)
     {
         return 0.5f * params::AIR_DENSITY_kgpm3 * params::FRONTAL_AREA_m2 * params::DRAG_COEFF * vx_mps * vx_mps;
@@ -123,10 +129,8 @@ namespace
     /**
      * @return vector of vy each in the frame of the respective tire
      */
-    [[nodiscard]] wheel_set<Pair<float>> vInTireFrame(
-        const Pair<float>      &v_mps,
-        const float             r_radps,
-        const wheel_set<float> &wheel_angle_rad)
+    [[nodiscard]] wheel_set<Pair<float>>
+        vInTireFrame(const Pair<float> &v_mps, const float r_radps, const wheel_set<float> &wheel_angle_rad)
     {
         wheel_set<Pair<float>> v = {
             {
@@ -190,7 +194,10 @@ namespace
      * Get body slip
      * @return
      */
-    [[nodiscard]] float estBeta_rad(const Pair<float> &v_mps) { return std::atan2(v_mps.y, safeVx(v_mps.x)); }
+    [[nodiscard]] float estBeta_rad(const Pair<float> &v_mps)
+    {
+        return std::atan2(v_mps.y, safeVx(v_mps.x));
+    }
 
     using StateInput  = Filter::state_inp_mtx;
     using State       = Filter::state_mtx;
@@ -511,7 +518,7 @@ namespace state_estimator
 
         tv_debug_data.ekf_info.zero_vx_active = vx_zero ? 1.0f : 0.0f;
         tv_debug_data.ekf_info.zero_vy_active = vy_zero ? 1.0f : 0.0f;
-        
+
         tv_debug_data.ekf_info.est_vx_mps = estimated_state(VX);
         tv_debug_data.ekf_info.est_vy_mps = estimated_state(VY);
 

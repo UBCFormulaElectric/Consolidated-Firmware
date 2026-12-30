@@ -109,8 +109,7 @@ AccelRequest compute(float apps, float brake, float vx_mps, RegenMode regen_mode
     // the speed estimate can move the car at standstill, and while the driver brakes lightly, the speed controllers
     // push against the mechanical brakes (enough pack current to trip the hardware BSPD). The ramp starts at the drive
     // request and not at the pedal, so the dead zone and the regen region are included.
-    const float low_pedal_derate_factor =
-        app::math::linearDerating(accel_request, 1.0f, LOW_PEDAL_DERATE_RANGE, 0.0f);
+    const float low_pedal_derate_factor = app::math::linearDerating(accel_request, 1.0f, LOW_PEDAL_DERATE_RANGE, 0.0f);
 
     // While the driver brakes, the motors must not work against the mechanical brakes (this also covers throttle and
     // brake pressed together): the drive request goes down linearly to 0 between BRAKE_ACTIVE_THRESHOLD and

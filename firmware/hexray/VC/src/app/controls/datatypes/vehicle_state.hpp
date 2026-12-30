@@ -8,22 +8,22 @@ namespace app::controls
 struct VehicleState
 {
     // state variables
-    Pair<float> v_mps{};
-    Pair<float> a_mps2{};
-    float       r_radps           = 0.0f;
-    float       apps              = 0.0f; // accelerator pedal, 0..1
-    float            brake             = 0.0f; // brake pedal, 0..1
-    float            charge_limit_W    = 0.0f; // battery power limits from the BMS
-    float            discharge_limit_W = 0.0f;
-    wheel_set<float> wheel_angle_rad{};   // road wheel steer angles
-    wheel_set<float> wheel_omega_radps{}; // wheel speeds
-    wheel_set<float> motor_omega_radps{}; // motor speeds
-    wheel_set<float> measured_kappa{};
-    wheel_set<float> wheel_Fz_N{};
+    Pair<float>            v_mps{};
+    Pair<float>            a_mps2{};
+    float                  r_radps           = 0.0f;
+    float                  apps              = 0.0f; // accelerator pedal, 0..1
+    float                  brake             = 0.0f; // brake pedal, 0..1
+    float                  charge_limit_W    = 0.0f; // battery power limits from the BMS
+    float                  discharge_limit_W = 0.0f;
+    wheel_set<float>       wheel_angle_rad{};   // road wheel steer angles
+    wheel_set<float>       wheel_omega_radps{}; // wheel speeds
+    wheel_set<float>       motor_omega_radps{}; // motor speeds
+    wheel_set<float>       measured_kappa{};
+    wheel_set<float>       wheel_Fz_N{};
     wheel_set<Pair<float>> v_tire{};
-    wheel_set<float> alpha{}; // tire slip angles (rad)
-    float beta_rad = 0.0f;
-    
+    wheel_set<float>       alpha{}; // tire slip angles (rad)
+    float                  beta_rad = 0.0f;
+
     wheel_set<float> prev_motor_torque_Nm{};
 
     /**
