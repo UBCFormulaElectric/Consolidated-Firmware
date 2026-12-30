@@ -3,45 +3,73 @@ message("⚙️ Configuring FSM (Seven)")
 
 # Cmake Configuration to glob cubemx source code
 # TODO: Add project specific and shared sources used in project
-file(GLOB CUBEMX_SRCS CONFIGURE_DEPENDS "")
-set(CUBEMX_INCLUDE_DIRS "")
+file(GLOB CUBEMX_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/cubemc/Src/*.c")
+set(CUBEMX_INCLUDE_DIRS 
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${SHARED_HW_INCLUDE_DIR_CPP}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/cubemx/Inc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/boot"
+)
 
 # Task and Job level source file glob
 # TODO: Add project specific and shared sources used in project
-set(JOBS_SRC "")
-set(TASKS_SRC "")
+set(JOBS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/jobs.cpp")
+set(TASKS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/tasks.cpp")
 set(SYSTEM_SRCS ${JOBS_SRC} ${TASKS_SRC})
-set(SYSTEM_INCLUDE_DIRS "" "")
+set(SYSTEM_INCLUDE_DIRS 
+        "${CMAKE_CURRENT_SOURCE_DIR}/src" 
+        "${CMAKE_CURRENT_SOURCE_DIR}/boot"
+)
 
 # APP layer resources (shared + project specific APP code)
 # TODO: Add project specific and shared sources used in project
-file(GLOB_RECURSE APP_SRCS CONFIGURE_DEPENDS "")
+file(GLOB_RECURSE APP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
 set(APP_SHARED_SRCS
+        "${SHARED_APP_INCLUDE_DIR}/app_shdnLoopNode.c"
+        "${SHARED_APP_INCLUDE_DIR_CPP}/app_timer.cpp"
 )
 set(APP_INCLUDE_DIRS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app"   
+        "${SHARED_APP_INCLUDE_DIR}"
+        "${SHARED_APP_INCLUDE_DIR_CPP}"
 )
 
 # IO layer resources (shared + project specific IO code)
 # TODO: Add project specific and shared sources used in project
-file(GLOB_RECURSE IO_SRCS CONFIGURE_DEPENDS "")
+file(GLOB_RECURSE IO_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/io/*.cpp")
 set(IO_SHARED_SRCS
 )
 set(IO_INCLUDE_DIRS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/io"    
+        "${SHARED_IO_INCLUDE_DIR}"
+        "${SHARED_IO_INCLUDE_DIR_CPP}"
 )
 
 # IO layer resources (shared + project specific HW code)
 # TODO: Add project specific and shared sources used in project
-file(GLOB_RECURSE HW_SRCS CONFIGURE_DEPENDS "")
+file(GLOB_RECURSE HW_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/hw/*.cpp")
 set(HW_SHARED_SRCS
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_error.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_can_hx.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_spi.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_usb.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_pwmOutput.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_hardFaultHandler.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_resetReason.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_bootup.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_runTimeStat.cpp"
 )
 set(HW_INCLUDE_DIRS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/hw"
+        "${SHARED_HW_INCLUDE_DIR}"
+        "${SHARED_HW_INCLUDE_DIR_CPP}"
 )
 
 # Chimera sources
 # TODO: Add project specific and shared sources used in project
 set(CHIMERA_SRCS
 )
-set(CHIMERA_INCLUDE_DIRS
+set(CHIMERA_INCLUDE_DIRS ${HW_INCLUDE_DIRS} ${IO_INCLUDE_DIRS}
 )
 
 if ("${TARGET}" STREQUAL "binary")
@@ -153,8 +181,10 @@ if ("${TARGET}" STREQUAL "binary")
     endif ()
 
 elseif ("${TARGET}" STREQUAL "test")
-    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "")
-    set(FAKE_SRCS
+    file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp")
+ set(FAKE_SRCS
+    ${CMAKE_SOURCE_DIR}/firmware/shared/srcpp_fake/io_time.cpp
+    ${CMAKE_SOURCE_DIR}/firmware/shared/srcpp_fake/io_imu.cpp
     )
     set(SRCS ${APP_SRCS} ${APP_SHARED_SRCS} ${JOBS_SRC} ${TEST_SRCS} ${FAKE_SRCS})
     set(INCLUDE_DIRS
@@ -167,7 +197,7 @@ elseif ("${TARGET}" STREQUAL "test")
             "${INCLUDE_DIRS}"
     )
 
-    add_compile_definitions("seven_FSM_test" PRIVATE stm32h562Rx)
+    add_compile_definitions("seven_FSM_test" PRIVATE STM32H562xx)
 
     # JSONCAN
     jsoncan_library_cpp(FSM seven "${CMAKE_CURRENT_BINARY_DIR}")
