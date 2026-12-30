@@ -50,7 +50,6 @@ function(jsoncan_embedded_library_cpp BOARD CAR JSONCAN_DIR ARM_CORE)
             TRUE
             "${ARM_CORE}"
     )
-    target_compile_options("${CAR}_${BOARD}_jsoncan" PRIVATE -Os)
     no_checks("${CAN_SRCS}")
 endfunction()
 # ubsan is treated like a third party library
