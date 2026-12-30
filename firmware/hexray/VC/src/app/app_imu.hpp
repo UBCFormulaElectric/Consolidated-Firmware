@@ -6,6 +6,8 @@
 #include "io_imu.hpp"
 #ifdef TARGET_EMBEDDED
 #include "io_efuse.hpp"
+#else
+#include "app_imuReorient.hpp"
 #endif
 
 namespace app::imus
@@ -36,5 +38,8 @@ result<float> getGyroX();
 result<float> getGyroY();
 result<float> getGyroZ();
 bool          initSuccess();
+#ifndef TARGET_EMBEDDED
+void setReorient(const app::reorient::ImuReorient &reorient_in);
+#endif
 // TODO: transformation matrix to reorient IMU to vehicle body frame (do for FSM and RSM as well)
 } // namespace app::imus

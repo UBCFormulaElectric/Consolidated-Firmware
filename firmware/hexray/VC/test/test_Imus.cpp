@@ -38,6 +38,9 @@ class VCImuTest : public VCBaseTest
 // IMU REORIENTATION
 TEST_F(VCImuTest, Imu1_Accel_Gyro_Test)
 {
+    app::imus::setReorient(
+        app::reorient::ImuReorient(0.05f, 0.0f, -0.01f, 0.0f, -0.4f, -0.26f, -0.05f, 0.0f, 0.99f, 0.0f));
+
     io::imus::IMU1.set_AccelX(-0.05f);
     io::imus::IMU1.set_AccelY(0.0f);
     io::imus::IMU1.set_AccelZ(0.99f);
