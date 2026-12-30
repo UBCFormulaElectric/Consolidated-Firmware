@@ -600,4 +600,100 @@ constexpr float TireModel::pureFy_Sv(const float normal_load_N, const float norm
     return normal_load_N * (fit_pure_fy_.p_Vy1 + fit_pure_fy_.p_Vy2 * normalized_load_delta) * scaling_factors_.LVY *
            scaling_factors_.LMUY;
 }
+
+[[nodiscard]] TireModel::PrecomputedCombinedSlipTerms
+    TireModel::precomputeCombinedSlip(const float fz_N, const float alpha_rad, const bool right_side) const
+{
+    const float fit_alpha = std::clamp(right_side ? -alpha_rad : alpha_rad, -FIT_MAX_ALPHA_rad, FIT_MAX_ALPHA_rad);
+    const float clamped_normal_load_N = std::fmax(fz_N, 0.0f);
+    const float normalized_load_delta = normalizedLoadDelta(clamped_normal_load_N);
+
+    const float c_x = pureFx_C();
+    const float d_x = pureFx_D(clamped_normal_load_N, normalized_load_delta);
+    const float k_x = pureFx_K(clamped_normal_load_N, normalized_load_delta);
+    const float b_x = pureFx_B(k_x, c_x, d_x);
+
+    const float e_x_scaled = (fit_pure_fx_.p_Ex1 + fit_pure_fx_.p_Ex2 * normalized_load_delta +
+                              fit_pure_fx_.p_Ex3 * normalized_load_delta * normalized_load_delta) *
+                             scaling_factors_.LEX;
+
+    const float pure_fy_0 = computePureFy_N(fz_N, fit_alpha);
+    const float s_hyk     = combinedFy_SHyk(normalized_load_delta);
+    const float b_yk      = combinedFy_Byk(fit_alpha);
+    const float c_yk      = combinedFy_Cyk();
+    const float e_yk      = combinedFy_Eyk(normalized_load_delta);
+    const float u_y0      = b_yk * s_hyk;
+    const float phi_y0    = u_y0 - e_yk * (u_y0 - fast::atan(u_y0));
+    const float g_yko     = fast::cos(c_yk * fast::atan(phi_y0));
+    const float fy_scale  = pure_fy_0 / safeSignedDenominator(g_yko);
+
+    const float d_vyk_scaled =
+        combinedFy_Dvyk(clamped_normal_load_N, normalized_load_delta, fit_alpha) * scaling_factors_.LVYKA;
+
+    return {
+        // Pure Fx
+        .s_hx       = pureFx_Sh(normalized_load_delta),
+        .c_x        = c_x,
+        .d_x        = d_x,
+        .b_x        = b_x,
+        .e_x_scaled = e_x_scaled,
+        .e_x4       = fit_pure_fx_.p_Ex4,
+        .s_vx       = pureFx_Sv(clamped_normal_load_N, normalized_load_delta),
+        // Combined Fx
+        .s_hxa     = combinedFx_SHxa(),
+        .alpha_s   = combinedFx_Alpha_s(fit_alpha),
+        .c_xa      = combinedFx_Cxa(),
+        .e_xa      = combinedFx_Exa(normalized_load_delta),
+        .rBx1_lxal = fit_comb_fx_.rBx1 * scaling_factors_.LXAL,
+        .rBx2      = fit_comb_fx_.rBx2,
+        // Combined Fy (right-side sign already applied to pure_fy_over_gyko and d_vyk_scaled)
+        .pure_fy_over_gyko = right_side ? -fy_scale : fy_scale,
+        .s_hyk             = s_hyk,
+        .b_yk              = b_yk,
+        .c_yk              = c_yk,
+        .e_yk              = e_yk,
+        .d_vyk_scaled      = right_side ? -d_vyk_scaled : d_vyk_scaled,
+        .rVy5              = fit_comb_fy_.rVy5,
+        .rVy6              = fit_comb_fy_.rVy6,
+    };
+}
+
+template <DecimalOrDual T>
+[[nodiscard]] Pair<T>
+    TireModel::computeCombinedForcesPrecomputed_N(const PrecomputedCombinedSlipTerms &terms, const T &kappa)
+{
+    // Pure Fx
+    const T kappa_x = kappa + T(terms.s_hx);
+    const T e_x_raw = T(terms.e_x_scaled) * (T(1.0f) - T(terms.e_x4) * sign(kappa_x));
+    const T e_x     = clampLessEqualOne(e_x_raw);
+    const T u_x     = T(terms.b_x) * kappa_x;
+    const T phi_x   = u_x - e_x * (u_x - fast::atan(u_x));
+    const T pure_fx = T(terms.d_x) * fast::sin(T(terms.c_x) * fast::atan(phi_x)) + T(terms.s_vx);
+
+    // Combined Fx
+    const T b_xa   = T(terms.rBx1_lxal) * fast::cosatan(T(terms.rBx2) * kappa);
+    const T u_x0   = b_xa * T(terms.s_hxa);
+    const T phi_x0 = u_x0 - T(terms.e_xa) * (u_x0 - fast::atan(u_x0));
+    const T g_xao  = fast::cos(T(terms.c_xa) * fast::atan(phi_x0));
+    const T u_xa   = b_xa * T(terms.alpha_s);
+    const T phi_xa = u_xa - T(terms.e_xa) * (u_xa - fast::atan(u_xa));
+    const T g_xa   = fast::cos(T(terms.c_xa) * fast::atan(phi_xa)) / safeTemplateDenominator(g_xao);
+    const T fx     = g_xa * pure_fx;
+
+    // Combined Fy (right-side sign is already baked into terms)
+    const T u_yk   = T(terms.b_yk) * (kappa + T(terms.s_hyk));
+    const T phi_yk = u_yk - T(terms.e_yk) * (u_yk - fast::atan(u_yk));
+    const T g_yk_n = fast::cos(T(terms.c_yk) * fast::atan(phi_yk));
+    const T s_vyk  = T(terms.d_vyk_scaled) * fast::sin(T(terms.rVy5) * fast::atan(T(terms.rVy6) * kappa));
+    const T fy     = T(terms.pure_fy_over_gyko) * g_yk_n + s_vyk;
+
+    return { fx, fy };
+}
+
+template Pair<float>
+    TireModel::computeCombinedForcesPrecomputed_N<float>(const PrecomputedCombinedSlipTerms &terms, const float &kappa);
+template Pair<DecimalDual<float>> TireModel::computeCombinedForcesPrecomputed_N<DecimalDual<float>>(
+    const PrecomputedCombinedSlipTerms &terms,
+    const DecimalDual<float>           &kappa);
+
 } // namespace app::controls::estimation

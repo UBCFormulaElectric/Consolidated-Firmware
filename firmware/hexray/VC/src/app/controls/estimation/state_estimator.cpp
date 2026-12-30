@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "io_math.hpp"
+#include "util_utils.hpp"
 #include "controls/controls_debug.h"
 #include "controls/estimation/state_estimator.hpp"
 #include "controls/estimation/steering_model.hpp"
@@ -23,7 +24,7 @@ namespace
     // -------------------------------------------------------------------------
 
     // Latest vehicle snapshot, shared with the EKF measurement and noise callbacks.
-    VehicleState vehicle_state{};
+    DTCM_BSS VehicleState vehicle_state{};
 
     using StateInput  = Filter::state_inp_mtx;
     using State       = Filter::state_mtx;
@@ -130,11 +131,11 @@ namespace
         const float               r_radps         = vehicle_state.r_radps;
         const float               wheel_angle_rad = vehicle_state.wheel_angle_rad[WHEEL];
 
-        const auto              &pos_m    = WHEEL_POSITIONS[static_cast<std::size_t>(WHEEL)];
-        const DecimalDual<float> vx_i_mps = vx_mps - r_radps * pos_m.y;
-        const DecimalDual<float> vy_i_mps = vy_mps + r_radps * pos_m.x;
-        const DecimalDual<float> v_long_i_mps =
-            vx_i_mps * io::math::fast::cos(wheel_angle_rad) + vy_i_mps * io::math::fast::sin(wheel_angle_rad);
+        const auto              &pos_m        = WHEEL_POSITIONS[static_cast<std::size_t>(WHEEL)];
+        const DecimalDual<float> vx_i_mps     = vx_mps - r_radps * pos_m.y;
+        const DecimalDual<float> vy_i_mps     = vy_mps + r_radps * pos_m.x;
+        const auto [s, c]                     = io::math::fast::sincos(wheel_angle_rad);
+        const DecimalDual<float> v_long_i_mps = vx_i_mps * c + vy_i_mps * s;
 
         // Same load model and radius as kappaUpdate(). R_e is held constant for the Jacobian (its v_x dependence is
         // tiny).

@@ -67,11 +67,10 @@ template <DecimalOrDual T> struct wheel_set<Pair<T>>
      */
     void rotate(const wheel_set<float> &z_rot_rad)
     {
-        // One sin and one cos per wheel: the compiler cannot merge repeated CORDIC calls
+        // One CORDIC sincos call per wheel
         const auto rotated = [](const Pair<T> &v, const float angle_rad) -> Pair<T>
         {
-            const float s = io::math::fast::sin(angle_rad);
-            const float c = io::math::fast::cos(angle_rad);
+            const auto [s, c] = io::math::fast::sincos(angle_rad);
             return { v.x * c + v.y * s, v.y * c - v.x * s };
         };
         fl = rotated(fl, z_rot_rad.fl);

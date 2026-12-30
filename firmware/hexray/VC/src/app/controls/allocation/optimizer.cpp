@@ -126,8 +126,8 @@ namespace
     // - Wikipedia summary: https://en.wikipedia.org/wiki/Gauss%E2%80%93Newton_algorithm
     //
     // Residual vector for Gauss-Newton:
-    //   r = [sqrt(W_FX) * (sum_i Fx_i - m * ax_setpoint) / 1000,   (total Fx error, kN)
-    //        sqrt(W_MZ) * (Mz - mz_setpoint) / 1000,               (yaw moment error, kNm)
+    //   r = [sqrt(W_FX) * (sum_i Fx_i - m * ax_setpoint) * 1e-3f,   (total Fx error, kN)
+    //        sqrt(W_MZ) * (Mz - mz_setpoint) * 1e-3f,               (yaw moment error, kNm)
     //        sqrt(W_R) * kappa_fl, sqrt(W_R) * kappa_fr,           (slip regularization)
     //        sqrt(W_R) * kappa_rl, sqrt(W_R) * kappa_rr,
     //        sqrt(W_DK) * (kappa_i - previous_kappa_i) for each wheel]^T   (slip change from the previous cycle)
@@ -151,20 +151,23 @@ namespace
     alpha_rad.copyTo(tv_debug_data.veh_state.alpha_rad);
     fz_N.copyTo(tv_debug_data.veh_state.fz_N);
 
+    const auto precompute_terms = estimation::precomputeCombinedSlipTerms(fz_N, alpha_rad);
+
     const auto residualVector = [&]<typename T>(const Vec4T<T> &kappa) -> Vec10T<T>
     {
         // Mirrored for the right-side tires inside tireForces_N. Unmirrored, the optimizer would "cancel" the fit's
         // offsets with a real left/right Fx split and the car would yaw in a straight line.
-        const wheel_set<Pair<T>> predicted_forces_N =
-            estimation::tireForces_N(fz_N, alpha_rad, wheel_set<T>{ kappa(0), kappa(1), kappa(2), kappa(3) });
-        const T sum_fx_kN = predicted_forces_N.fl.x / 1000 + predicted_forces_N.fr.x / 1000 +
-                            predicted_forces_N.rl.x / 1000 + predicted_forces_N.rr.x / 1000;
+        const wheel_set<Pair<T>> predicted_forces_N = estimation::precomputedTireForces_N(
+            precompute_terms, wheel_set<T>{ kappa(0), kappa(1), kappa(2), kappa(3) });
+
+        const T sum_fx_kN = predicted_forces_N.fl.x * 1e-3f + predicted_forces_N.fr.x * 1e-3f +
+                            predicted_forces_N.rl.x * 1e-3f + predicted_forces_N.rr.x * 1e-3f;
         const T predicted_mz_Nm = state.estMz_Nm(predicted_forces_N);
 
         return Vec10T<T>{
-            SQRT_W_FX * (sum_fx_kN - CAR_MASS_AT_CG_kg * ax_setpoint_mps2 / 1000),
+            SQRT_W_FX * (sum_fx_kN - CAR_MASS_AT_CG_kg * ax_setpoint_mps2 * 1e-3f),
             // Express both tracked quantities in kilo-units so W_FX and W_MZ have comparable meaning.
-            SQRT_W_MZ * (predicted_mz_Nm / 1000 - mz_setpoint_Nm / 1000),
+            SQRT_W_MZ * (predicted_mz_Nm * 1e-3f - mz_setpoint_Nm * 1e-3f),
             SQRT_W_R * kappa[0],
             SQRT_W_R * kappa[1],
             SQRT_W_R * kappa[2],
@@ -282,8 +285,8 @@ namespace
                  .r_mz           = r_mz,
                  .fx_setpoint_N  = CAR_MASS_AT_CG_kg * ax_setpoint_mps2,
                  .mz_setpoint_Nm = mz_setpoint_Nm,
-                 .fx_pred_N      = (r_fx / SQRT_W_FX + CAR_MASS_AT_CG_kg * ax_setpoint_mps2 / 1000) * 1000,
-                 .mz_pred_Nm     = (r_mz / SQRT_W_MZ + mz_setpoint_Nm / 1000) * 1000,
+                 .fx_pred_N      = (r_fx / SQRT_W_FX + CAR_MASS_AT_CG_kg * ax_setpoint_mps2 * 1e-3f) * 1000,
+                 .mz_pred_Nm     = (r_mz / SQRT_W_MZ + mz_setpoint_Nm * 1e-3f) * 1000,
                  .attempts       = static_cast<debug_type>(attempts),
     };
 

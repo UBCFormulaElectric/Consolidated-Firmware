@@ -10,9 +10,24 @@ namespace app::controls::estimation
 class TireModel
 {
   public:
+    struct PrecomputedCombinedSlipTerms;
+
     // note that these only exist for float and dual
     template <DecimalOrDual T> [[nodiscard]] T computeCombinedFx_N(float fz_N, float alpha_rad, const T &kappa) const;
     template <DecimalOrDual T> [[nodiscard]] T computeCombinedFy_N(float fz_N, float alpha_rad, const T &kappa) const;
+
+    // used in the optimizer to significantly reduce latency. These terms can be recalculated up to 200 times with zero
+    // change between each iteration, so this precomputation function precomputes the values in the tire model that will
+    // not change between each iteration.
+    [[nodiscard]] PrecomputedCombinedSlipTerms
+        precomputeCombinedSlip(float fz_N, float alpha_rad, bool right_side = false) const;
+
+    // Tire forces function that specifically uses the precomputed terms to give tire force at a much lower latency.
+    // Note: Must call precomputeCombinedSlip() to obtain the precomputed terms. This should only be used if you are
+    // calling the tire model many times in a single tick.
+    template <DecimalOrDual T>
+    [[nodiscard]] static Pair<T>
+        computeCombinedForcesPrecomputed_N(const PrecomputedCombinedSlipTerms &terms, const T &kappa);
 
     /**
      * MF 6.2 effective rolling radius Re, i.e. the radius in the slip definition kappa = (omega * Re - v_x) / |v_x|
@@ -203,6 +218,36 @@ class TireModel
         float QSY6; // torque resistance due to square of camber and load
         float QSY7; // torque resistance due to load
         float QSY8; // torque resistance due to pressure
+    };
+
+    struct PrecomputedCombinedSlipTerms
+    {
+        // Pure Fx
+        float s_hx;
+        float c_x;
+        float d_x;
+        float b_x;
+        float e_x_scaled;
+        float e_x4;
+        float s_vx;
+
+        // Combined Fx
+        float s_hxa;
+        float alpha_s;
+        float c_xa;
+        float e_xa;
+        float rBx1_lxal;
+        float rBx2;
+
+        // Combined Fy (right-side sign already applied to pure_fy_over_gyko and d_vyk_scaled)
+        float pure_fy_over_gyko;
+        float s_hyk;
+        float b_yk;
+        float c_yk;
+        float e_yk;
+        float d_vyk_scaled;
+        float rVy5;
+        float rVy6;
     };
 
     TireModel() = delete;
@@ -451,14 +496,14 @@ class HoosierTireModel : public TireModel
     static constexpr TireScalingFactors HOOSIER_SCALING_FACTORS = {
         .LFZ0  = 1.0f,
         .LCX   = 1.0f,
-        .LMUX  = 0.65f,
+        .LMUX  = 0.52f, // 80 % of 0.65, for cold or wet asphalt. Dry and warm: 0.65
         .LEX   = 1.0f,
         .LKX   = 1.0f,
         .LHX   = 1.0f,
         .LVX   = 1.0f,
         .LXAL  = 1.0f,
         .LCY   = 1.0f,
-        .LMUY  = 0.65f,
+        .LMUY  = 0.52f, // same as LMUX
         .LEY   = 1.0f,
         .LKY   = 1.0f,
         .LHY   = 1.0f,
@@ -521,9 +566,33 @@ class HoosierTireModel : public TireModel
 
 inline constexpr HoosierTireModel tire_model{};
 
+[[nodiscard]] inline wheel_set<TireModel::PrecomputedCombinedSlipTerms>
+    precomputeCombinedSlipTerms(const wheel_set<float> &fz_N, const wheel_set<float> &alpha_rad)
+{
+    return {
+        .fl = tire_model.precomputeCombinedSlip(fz_N.fl, alpha_rad.fl, false),
+        .fr = tire_model.precomputeCombinedSlip(fz_N.fr, alpha_rad.fr, true),
+        .rl = tire_model.precomputeCombinedSlip(fz_N.rl, alpha_rad.rl, false),
+        .rr = tire_model.precomputeCombinedSlip(fz_N.rr, alpha_rad.rr, true),
+    };
+}
+
 // The combined-slip Fx fit (rCx1 sits on its fit bound at 1.4) flips sign beyond |alpha| ~ 0.22 rad, which is
 // outside the measured data. Saturate the slip angle fed to the fit at the edge of its valid region.
 inline constexpr float FIT_MAX_ALPHA_rad = 0.2f;
+
+template <DecimalOrDual T>
+[[nodiscard]] wheel_set<Pair<T>> precomputedTireForces_N(
+    const wheel_set<TireModel::PrecomputedCombinedSlipTerms> &combined_slip_terms,
+    const wheel_set<T>                                       &kappa)
+{
+    return {
+        .fl = tire_model.computeCombinedForcesPrecomputed_N(combined_slip_terms.fl, kappa.fl),
+        .fr = tire_model.computeCombinedForcesPrecomputed_N(combined_slip_terms.fr, kappa.fr),
+        .rl = tire_model.computeCombinedForcesPrecomputed_N(combined_slip_terms.rl, kappa.rl),
+        .rr = tire_model.computeCombinedForcesPrecomputed_N(combined_slip_terms.rr, kappa.rr),
+    };
+}
 
 /**
  * Combined-slip tire forces at all four wheels, from the tire fit. The fit describes one physical tire, and the

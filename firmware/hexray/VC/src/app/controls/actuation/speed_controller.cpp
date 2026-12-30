@@ -29,10 +29,10 @@ static constexpr app::PID::Config PID_SPEED_config{
     .sample_time      = 0.01f // 10 ms sample time (100 Hz)
 };
 
-static PID pid_fl(PID_SPEED_config);
-static PID pid_fr(PID_SPEED_config);
-static PID pid_rl(PID_SPEED_config);
-static PID pid_rr(PID_SPEED_config);
+DTCM static PID pid_fl(PID_SPEED_config);
+DTCM static PID pid_fr(PID_SPEED_config);
+DTCM static PID pid_rl(PID_SPEED_config);
+DTCM static PID pid_rr(PID_SPEED_config);
 
 static float motorTorque(
     PID        &pid,
