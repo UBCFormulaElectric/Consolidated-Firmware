@@ -107,7 +107,7 @@ void init()
     dma_buffers.TypeExtField     = MPU_TEX_LEVEL1;
     dma_buffers.AccessPermission = MPU_REGION_FULL_ACCESS;
     dma_buffers.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
-    dma_buffers.IsShareable      = MPU_ACCESS_NOT_SHAREABLE;
+    dma_buffers.IsShareable      = MPU_ACCESS_SHAREABLE;
     dma_buffers.IsCacheable      = MPU_ACCESS_NOT_CACHEABLE;
     dma_buffers.IsBufferable     = MPU_ACCESS_NOT_BUFFERABLE;
     HAL_MPU_ConfigRegion(&dma_buffers);
