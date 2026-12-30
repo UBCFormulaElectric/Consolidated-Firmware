@@ -67,7 +67,21 @@ SECTIONS
   {
     . += 8;
     itcm_start = .;
+    /* Vehicle Control Loop */
     *hexray_VC_app*/app/controls/*(.text .text*)
+
+    /* STM32 peripheral IRQ wrappers and dispatchers */
+    *(.text.*_IRQHandler)
+    *(.text.HAL_*Callback*)
+
+    /* FreeRTOS and FromISR functions */
+    *(.text.*FromISR*)
+
+    /* Cortex-M RTOS core tick and context-switch path */
+    *(.text.SysTick_Handler .text.PendSV_Handler .text.SVC_Handler)
+    *(.text.xTaskIncrementTick .text.vTaskSwitchContext)
+
+    /* User placed functions into ITCM */
     *(.itcm .itcm*)
     . = ALIGN(8);
     itcm_end = .;
@@ -101,8 +115,16 @@ SECTIONS
   .dtcm : ALIGN(8)
   {
     dtcm_start = .;
+    /* Vehicle Control Loop */
     *hexray_VC_app*/app/controls/*(.rodata .rodata*)
+
+    /* Standard library math functions */
     *libm.a:*(.rodata .rodata*)
+
+    /* FreeRTOS kernel data */
+    *FreeRTOS/Source/*(.rodata .rodata* .data .data*)
+
+    /* User placed data into DTCM */
     *(.dtcm .dtcm*)
     . = ALIGN(8);
     dtcm_end = .;
@@ -113,6 +135,10 @@ SECTIONS
   .dtcm_bss (NOLOAD) : ALIGN(8)
   {
     dtcm_bss_start = .;
+    /* FreeRTOS kernel uninitialized data */
+    *FreeRTOS/Source/*(.bss .bss* COMMON)
+
+    /* User placed uninitialized data into DTCM */
     *(.bss.dtcm .bss.dtcm*)
     . = ALIGN(8);
     dtcm_bss_end = .;

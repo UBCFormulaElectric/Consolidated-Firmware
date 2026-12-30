@@ -93,7 +93,7 @@ SECTIONS
   .dtcm_bss (NOLOAD) : ALIGN(8)
   {
     dtcm_bss_start = .;
-    /* FreeRTOS kernel uniniialized data */
+    /* FreeRTOS kernel uninitialized data */
     *FreeRTOS/Source/*(.bss .bss* COMMON)
 
     /* User placed uninitialized data into DTCM */
