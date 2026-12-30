@@ -44,7 +44,7 @@ static PID pid(PID_YAW_RATE_config);
 
 [[nodiscard]] float computeRefYawRate(const float wheel_angle_rad, const float vx_mps)
 {
-    const float r_ref_radps = (vx_mps * wheel_angle_rad) / (WHEELBASE_m * (1.0f + ku * vx_mps * vx_mps));
+    const float r_ref_radps = (vx_mps * std::tan(wheel_angle_rad)) / (WHEELBASE_m * (1.0f + ku * vx_mps * vx_mps));
     // Friction limit: a steady turn at yaw rate r needs a_y = v * r (speed floored so the limit stays finite)
     const float r_max_radps = MU_LIMIT * GRAVITY / std::max(std::abs(vx_mps), 1.0f);
     return std::clamp(r_ref_radps, -r_max_radps, r_max_radps);

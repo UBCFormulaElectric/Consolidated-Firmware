@@ -7,6 +7,9 @@
 #include "util_units.hpp"
 #endif
 
+#include <algorithm>
+#include <cmath>
+
 #include "controls/controls.hpp"
 #include "controls/torque_limits.hpp"
 #include "controls/controls_matlab.h" // this is just for matlab interface syncing
@@ -14,14 +17,12 @@
 #include "controls/datatypes/vehicle_state.hpp"
 #include "controls/datatypes/wheel_set.hpp"
 #include "controls/estimation/state_estimator.hpp"
+#include "controls/estimation/tire_model.hpp"
 #include "controls/reference/yaw_rate_controller.hpp"
 #include "controls/reference/accel_request.hpp"
 #include "controls/allocation/optimizer.hpp"
 #include "controls/actuation/axle_limit.hpp"
 #include "controls/params.hpp"
-#include "controls/torque_limits.hpp"
-
-#include "controls/estimation/steering_model.hpp"
 
 tv_debug tv_debug_data{};
 
@@ -96,13 +97,11 @@ ControlOutput update(const VehicleState &state, const ControlsConfig &config)
     //------------------------------------- REFERENCE ----------------------------------------//
 
     const reference::accel_request::AccelRequest accel_request =
-        reference::accel_request::compute(state.apps, state.brake, state.vx_mps, config.regen_mode);
+        reference::accel_request::compute(state.apps, state.brake, state.v_mps.x, config.regen_mode);
 
     // Direct yaw rate control: corrective yaw moment
     const float mz_setpoint_Nm = reference::yaw_rate::computeYawMoment(
-        state.r_radps, (state.wheel_angle_rad.fl + state.wheel_angle_rad.fr) / 2, state.vx_mps);
-
-    tv_debug_data.veh_state.beta_rad = state.estBeta_rad();
+        state.r_radps, (state.wheel_angle_rad.fl + state.wheel_angle_rad.fr) / 2, state.v_mps.x);
 
     //------------------------------------- ALLOCATION ---------------------------------------//
 
@@ -146,7 +145,7 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
 {
     // Stopped: nothing to track, so the integrators must not wind up (e.g. against the brakes at standstill)
     const auto stopped_speed_mps = actuation::speed_controller::STOPPED_SPEED_mps;
-    if (std::abs(state.vx_mps) < stopped_speed_mps && std::abs(state.vy_mps) < stopped_speed_mps)
+    if (std::abs(state.v_mps.x) < stopped_speed_mps && std::abs(state.v_mps.y) < stopped_speed_mps)
     {
         actuation::speed_controller::reset();
     }
@@ -161,13 +160,11 @@ wheel_set<float> kappaUpdate(const ControlOutput &control, const VehicleState &s
     }
 
     // Wheel states. kappaUpdate works in motor speeds (what the inverters report on the car).
-    const wheel_set<float>       motor_omega_radps = state.motorOmegas();
-    const wheel_set<float>       alpha_rad         = state.alphas();
-    const wheel_set<Pair<float>> v_wheel_mps       = state.vInTireFrame();
+    const wheel_set<float>       &motor_omega_radps = state.motor_omega_radps;
+    const wheel_set<float>       &alpha_rad         = state.alpha;
+    const wheel_set<Pair<float>> &v_wheel_mps       = state.v_tire;
     const wheel_set<float> vx_wheel_mps = { v_wheel_mps.fl.x, v_wheel_mps.fr.x, v_wheel_mps.rl.x, v_wheel_mps.rr.x };
-    const wheel_set<float> fz_N         = state.estFz_N(); // shared by the speed setpoints and the tire model
-
-    state.measuredKappas().copyTo(tv_debug_data.veh_state.kappa_measured); // debug only
+    const wheel_set<float> &fz_N        = state.wheel_Fz_N; // shared by the speed setpoints and the tire model
 
     // Tire model at the slip ratio setpoints (same operating point as the allocator), for the tire feedforward
     const wheel_set<Pair<float>> tire_forces_N = estimation::tireForces_N(fz_N, alpha_rad, control.kappa_setpoints);
@@ -296,8 +293,10 @@ void optimalControlLoop()
     // TODO: VC IMU and steering sensor axes/signs against ISO 8855 (positive yaw rate, a_y and steer = to the left).
     // TODO (fallback, planned): an IMU read error gives 0 here.
     const estimation::Measurements meas = {
-        .ax_mps2 = app::imu::getAccelX().value_or(0.0f) * GRAVITY,
-        .ay_mps2 = app::imu::getAccelY().value_or(0.0f) * GRAVITY,
+        .a_mps2 = {
+            .x = app::imu::getAccelX().value_or(0.0f) * GRAVITY,
+            .y = app::imu::getAccelY().value_or(0.0f) * GRAVITY,
+        },
         .r_radps = DEG_TO_RAD(app::imu::getGyroZ().value_or(0.0f)),
         .wheel_omega_radps =
             wheel_set<float>{
@@ -310,13 +309,15 @@ void optimalControlLoop()
         .steering_wheel_angle_rad = DEG_TO_RAD(app::can_rx::FSM_SteeringAngle_get()),
         .apps                     = app::can_rx::FSM_PappsMappedPedalPercentage_get() / 100.0f,
         .brake                    = brakePedalPercentage() / 100.0f,
-        .gps_vx_mps               = app::sbgEllipse::bodyVelX(),
-        .gps_vy_mps               = -app::sbgEllipse::bodyVelY(),
+        .gps_v_mps                = {
+            .x = app::sbgEllipse::bodyVelX(),
+            .y = -app::sbgEllipse::bodyVelY(),
+        },
         .sbg_ekf_status           = app::sbgEllipse::getEkfSolutionMode(),
         .charge_limit_W           = static_cast<float>(app::can_rx::BMS_ChargePowerLimit_get()),
         .discharge_limit_W        = static_cast<float>(app::can_rx::BMS_DischargePowerLimit_get()),
     };
-    const VehicleState state = estimation::state_estimator::estimate(meas);
+    const VehicleState &state = estimation::state_estimator::estimate(meas);
 
     const ControlsConfig config = {
         .regen_mode = app::can_rx::CRIT_RegenSwitch_get() == app::can_utils::SwitchState::ON ? RegenMode::ONE_PEDAL
@@ -389,21 +390,25 @@ extern "C" void update_matlab(
     using params::GRAVITY;
 
     const estimation::Measurements meas = {
-        .ax_mps2                  = static_cast<float>(ax_g) * GRAVITY,
-        .ay_mps2                  = static_cast<float>(-ay_g) * GRAVITY,
+        .a_mps2 = {
+            .x = static_cast<float>(ax_g) * GRAVITY,
+            .y = static_cast<float>(-ay_g) * GRAVITY,
+        },
         .r_radps                  = static_cast<float>(-r_radps),
         .wheel_omega_radps        = toWheelSet(wheel_omega_radps),
         .motor_torque_request_Nm  = last_motor_torque_Nm,
         .steering_wheel_angle_rad = static_cast<float>(-steering_wheel_angle_rad),
         .apps                     = static_cast<float>(apps),
         .brake                    = static_cast<float>(brake),
-        .gps_vx_mps               = static_cast<float>(gps_vx_mps),
-        .gps_vy_mps               = static_cast<float>(-gps_vy_mps),
+        .gps_v_mps                = {
+            .x = static_cast<float>(gps_vx_mps),
+            .y = static_cast<float>(-gps_vy_mps),
+        },
         .enable_gps               = enable_gps,
         .charge_limit_W           = static_cast<float>(charge_limit_W),
         .discharge_limit_W        = static_cast<float>(discharge_limit_W),
     };
-    const VehicleState state = estimation::state_estimator::estimate(meas);
+    const VehicleState &state = estimation::state_estimator::estimate(meas);
 
     const ControlsConfig config = {
         .regen_mode = static_cast<RegenMode>(regen_mode),

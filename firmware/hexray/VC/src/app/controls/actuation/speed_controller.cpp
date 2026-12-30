@@ -1,3 +1,4 @@
+#include "app_math.hpp"
 #include "controls/actuation/speed_controller.hpp"
 #include "controls/params.hpp"
 #include "controls/controls_debug.h"
@@ -53,7 +54,7 @@ static float motorTorque(
                 const float p_gs = std::max(1.0f - 3.0f * std::abs(alpha_rad), 0.3f);
                 // Full Ki up to 0.05 rad, then down to 0 at 0.15 rad: a tire at its lateral limit gives almost no
                 // longitudinal stiffness, and the integrator hunts against it
-                const float i_gs = std::clamp(1.0f - (std::abs(alpha_rad) - 0.05f) / 0.10f, 0.0f, 1.0f);
+                const float i_gs = app::math::linearDerating(std::abs(alpha_rad), 1.0f, 0.05f, 0.15f);
                 return std::array<float, 3>{ { p_gs * Kp, i_gs * Ki, Kd } };
             },
             tire_ffb_Nm),

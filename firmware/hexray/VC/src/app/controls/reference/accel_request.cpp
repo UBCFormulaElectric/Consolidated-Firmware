@@ -1,8 +1,7 @@
+#include "app_math.hpp"
 #include "controls/controls_debug.h"
 #include "controls/reference/accel_request.hpp"
 #include "controls/params.hpp"
-
-#include <algorithm>
 
 using namespace app::controls::params;
 
@@ -10,8 +9,7 @@ namespace app::controls::reference::accel_request
 {
 float brakeDerateFactor(const float brake)
 {
-    return std::clamp(
-        (BRAKE_NO_DRIVE_THRESHOLD - brake) / (BRAKE_NO_DRIVE_THRESHOLD - BRAKE_ACTIVE_THRESHOLD), 0.0f, 1.0f);
+    return app::math::linearDerating(brake, 1.0f, BRAKE_ACTIVE_THRESHOLD, BRAKE_NO_DRIVE_THRESHOLD);
 }
 
 namespace
@@ -88,7 +86,8 @@ AccelRequest compute(float apps, float brake, float vx_mps, RegenMode regen_mode
      * When driving the car, this would feel like a deadzone for the first 30% of pedal travel,
      * and then the last 70% would produce a positive torque
      */
-    const float regen_derate_factor = std::clamp((vx_kmh - MIN_SPEED_REGEN_kmh) / MIN_SPEED_REGEN_kmh, 0.0f, 1.0f);
+    const float regen_derate_factor =
+        app::math::linearDerating(vx_kmh, 1.0f, 2.0f * MIN_SPEED_REGEN_kmh, MIN_SPEED_REGEN_kmh);
     const float brake_derate_factor = brakeDerateFactor(brake);
 
     float accel_request = 0.0f;
@@ -110,7 +109,8 @@ AccelRequest compute(float apps, float brake, float vx_mps, RegenMode regen_mode
     // the speed estimate can move the car at standstill, and while the driver brakes lightly, the speed controllers
     // push against the mechanical brakes (enough pack current to trip the hardware BSPD). The ramp starts at the drive
     // request and not at the pedal, so the dead zone and the regen region are included.
-    const float low_pedal_derate_factor = std::clamp(accel_request / LOW_PEDAL_DERATE_RANGE, 0.0f, 1.0f);
+    const float low_pedal_derate_factor =
+        app::math::linearDerating(accel_request, 1.0f, LOW_PEDAL_DERATE_RANGE, 0.0f);
 
     // While the driver brakes, the motors must not work against the mechanical brakes (this also covers throttle and
     // brake pressed together): the drive request goes down linearly to 0 between BRAKE_ACTIVE_THRESHOLD and

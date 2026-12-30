@@ -5,7 +5,7 @@
 #endif
 
 #include "state_estimation/app_kalman_filter.hpp"
-#include "controls/controls.hpp"
+#include "controls/datatypes/vehicle_state.hpp"
 #include "controls/datatypes/wheel_set.hpp"
 
 namespace app::controls::estimation
@@ -14,9 +14,8 @@ struct Measurements
 {
     // sensor measurements
     // body accelerations
-    const float ax_mps2;
-    const float ay_mps2;
-    const float r_radps;
+    const Pair<float> a_mps2;
+    const float       r_radps;
 
     // specific to update step
     const wheel_set<float> wheel_omega_radps;       // wheel (not motor) speeds
@@ -24,8 +23,7 @@ struct Measurements
     const float            steering_wheel_angle_rad;
     const float            apps;  // accelerator pedal, 0..1
     const float            brake; // brake pedal, 0..1
-    const float            gps_vx_mps;
-    const float            gps_vy_mps;
+    const Pair<float>      gps_v_mps;
 #ifdef TARGET_EMBEDDED
     const app::can_utils::VcEkfStatus sbg_ekf_status;
 #else
@@ -47,7 +45,7 @@ namespace state_estimator
     using Filter     = app::state_estimation::ekf<float, NUM_STATES, NUM_INPUTS, WHEEL_DIM, GPS_DIM, ZSPEED_DIM>;
     using Covariance = Filter::N_N;
 
-    [[nodiscard]] VehicleState      estimate(const Measurements &state);
+    [[nodiscard]] const VehicleState &estimate(const Measurements &meas);
     [[nodiscard]] const Covariance &covariance();
     void                            resetFilter();
     // if you want to reset, just reconstruct the object

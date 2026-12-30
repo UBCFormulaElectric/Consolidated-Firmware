@@ -146,12 +146,7 @@ namespace
     //
     // We keep all vectors/matrices fixed-size (4 decision variables, 10 residuals) so the optimizer
     // stays allocation-free and predictable on embedded targets.
-    const wheel_set<float> fz_N      = state.estFz_N();
-    const wheel_set<float> alpha_rad = state.alphas();
-    alpha_rad.copyTo(tv_debug_data.veh_state.alpha_rad);
-    fz_N.copyTo(tv_debug_data.veh_state.fz_N);
-
-    const auto precompute_terms = estimation::precomputeCombinedSlipTerms(fz_N, alpha_rad);
+    const auto precompute_terms = estimation::precomputeCombinedSlipTerms(state.wheel_Fz_N, state.alpha);
 
     const auto residualVector = [&]<typename T>(const Vec4T<T> &kappa) -> Vec10T<T>
     {

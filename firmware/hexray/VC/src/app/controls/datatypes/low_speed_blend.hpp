@@ -1,6 +1,6 @@
 #pragma once
 
-#include <algorithm>
+#include "app_math.hpp"
 
 namespace app::controls
 {
@@ -16,13 +16,7 @@ static constexpr float SPEED_MAX_mps = 3.0f;
 // and linearly blends between them in the transition region.
 [[nodiscard]] inline float velocityBlend(const float vehicle_speed_mps)
 {
-    if (vehicle_speed_mps <= SPEED_MIN_mps)
-        return 0.0f;
-
-    if (vehicle_speed_mps >= SPEED_MAX_mps)
-        return 1.0f;
-
-    return std::clamp((vehicle_speed_mps - SPEED_MIN_mps) / (SPEED_MAX_mps - SPEED_MIN_mps), 0.0f, 1.0f);
+    return app::math::linearDerating(vehicle_speed_mps, 1.0f, SPEED_MAX_mps, SPEED_MIN_mps);
 }
 
 } // namespace app::controls
