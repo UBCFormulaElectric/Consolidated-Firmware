@@ -1,5 +1,5 @@
 #include "app_math.hpp"
-#include "app_segments.hpp"
+#include "app_pack.hpp"
 #include "app_powerLimit.hpp"
 #include "app_tractiveSystem.hpp"
 #include "io_semaphore.hpp"
@@ -32,9 +32,9 @@ float getDischargePowerLimit()
     float max_cell_temp;
     float min_cell_voltage;
     {
-        const io::unique_semaphore s{ shared_lock };
-        max_cell_temp    = app::segments::shared::getMaxCellTemperature().value;
-        min_cell_voltage = app::segments::shared::getMinCellVoltage().value;
+        const io::semaphore::unique_semaphore s{ app::pack::buffer_lock };
+        max_cell_temp    = app::pack::temp_buffer.max.value;
+        min_cell_voltage = app::pack::voltage_buffer.min.value;
     }
 
     // Calculate power limit from temperature
@@ -74,9 +74,9 @@ float getChargePowerLimit()
     float max_cell_temp;
     float max_cell_voltage;
     {
-        const io::unique_semaphore s{ shared_lock };
-        max_cell_temp    = app::segments::shared::getMaxCellTemperature().value;
-        max_cell_voltage = app::segments::shared::getMaxCellVoltage().value;
+        const io::semaphore::unique_semaphore s{ app::pack::buffer_lock };
+        max_cell_temp    = app::pack::temp_buffer.max.value;
+        max_cell_voltage = app::pack::voltage_buffer.max.value;
     }
 
     // Calculate power limit from temperature

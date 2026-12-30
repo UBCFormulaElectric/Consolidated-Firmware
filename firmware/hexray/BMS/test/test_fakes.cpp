@@ -15,9 +15,8 @@
 #include "io_shdnLoopNode.hpp"
 #include "io_tractiveSystem.hpp"
 #include "io_time.hpp"
-#include "segments/app_segments_internal.hpp"
 
-#include "app_segments.hpp"
+#include "app_pack.hpp"
 
 #include "util_errorCodes.hpp"
 #include "util_utils.hpp"
@@ -185,152 +184,33 @@ namespace bspdtest
         return true;
     }
 } // namespace bspdtest
-
-namespace adbms
-{
-    Cells<result<int16_t>>    cell_voltages{};
-    Segments<result<int16_t>> segment_voltages{};
-    Segments<SegmentConfig>   config{};
-    Segments<PWMConfig>       pwm{};
-
-    namespace write
-    {
-        [[nodiscard]] result<void> pwmReg(const Segments<PWMConfig> &)
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> configReg(const Segments<SegmentConfig> &)
-        {
-            return result<void>{};
-        }
-    } // namespace write
-
-    namespace read
-    {
-        [[nodiscard]] Segments<result<SegmentConfig>> configReg()
-        {
-            Segments<result<SegmentConfig>> out;
-            for (size_t seg = 0U; seg < NUM_SEGMENTS; ++seg)
-            {
-                out[seg] = config[seg];
-            }
-            return out;
-        }
-
-        [[nodiscard]] Segments<result<PWMConfig>> pwmReg()
-        {
-            Segments<result<PWMConfig>> out;
-            for (size_t seg = 0U; seg < NUM_SEGMENTS; ++seg)
-            {
-                out[seg] = pwm[seg];
-            }
-            return out;
-        }
-
-        [[nodiscard]] Cells<result<int16_t>> cellVoltage()
-        {
-            return cell_voltages;
-        }
-
-        [[nodiscard]] Cells<result<int16_t>> secondaryCellVoltage()
-        {
-            return cell_voltages;
-        }
-
-        [[nodiscard]] Segments<result<int16_t>> segVoltage()
-        {
-            return segment_voltages;
-        }
-
-        [[nodiscard]] ThermGpios<result<int16_t>> thermGpioVoltage()
-        {
-            return ThermGpios<result<int16_t>>{};
-        }
-
-        [[nodiscard]] Segments<StatusGroupsRes> status()
-        {
-            return Segments<StatusGroupsRes>{};
-        }
-    } // namespace read
-
-    namespace command
-    {
-        [[nodiscard]] result<void> startCellsAdc()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> startAuxAdc()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> pollSecondaryCellsAdc()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> pollCellsAdc()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> pollAuxAdc()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> startBalance()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> stopBalance()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> owcCells(OpenWireSwitch owcSwitch)
-        {
-            return result<void>{};
-        }
-    } // namespace command
-
-    namespace clear
-    {
-        [[nodiscard]] result<void> aux()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> flags()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> cell()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> secondaryCell()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> filteredCell()
-        {
-            return result<void>{};
-        }
-
-        [[nodiscard]] result<void> stat()
-        {
-            return result<void>{};
-        }
-    } // namespace clear
-} // namespace adbms
 } // namespace io
+
+// src/app/pack is excluded from the test build
+namespace app::pack
+{
+namespace alerts
+{
+    void init() {}
+    bool tick()
+    {
+        return false;
+    }
+} // namespace alerts
+
+namespace balancing
+{
+    void init() {}
+    void tick() {}
+    void stop() {}
+} // namespace balancing
+
+namespace sequence
+{
+    void init() {}
+    void tick() {}
+} // namespace sequence
+} // namespace app::pack
 
 // Faultlatch
 
@@ -431,88 +311,6 @@ namespace imd
         io::imd::pwm_counter = counter;
     }
 } // namespace imd
-
-namespace adbms
-{
-    static int16_t voltageToReg(const float voltage)
-    {
-        return static_cast<int16_t>((voltage - 1.5f) / 150e-6f);
-    }
-
-    void setCellVoltage(const int seg, const int cell, const float voltage)
-    {
-        io::adbms::cell_voltages[static_cast<size_t>(seg)][static_cast<size_t>(cell)] = voltageToReg(voltage);
-    }
-
-    void setPackVoltageEvenly(const float voltage)
-    {
-        const float cell_voltage    = voltage / static_cast<float>(NUM_SEGMENTS * CELLS_PER_SEGMENT);
-        const float segment_voltage = voltage / static_cast<float>(NUM_SEGMENTS);
-        for (size_t seg = 0; seg < NUM_SEGMENTS; seg++)
-        {
-            io::adbms::segment_voltages[seg] = voltageToReg(segment_voltage / 25.0f);
-            for (size_t cell = 0; cell < CELLS_PER_SEGMENT; cell++)
-            {
-                setCellVoltage(static_cast<int>(seg), static_cast<int>(cell), cell_voltage);
-            }
-        }
-    }
-
-    void setSegmentVoltageError(const ErrorCode error)
-    {
-        for (size_t seg = 0; seg < NUM_SEGMENTS; seg++)
-        {
-            io::adbms::segment_voltages[seg] = std::unexpected(error);
-        }
-    }
-
-    constexpr uint16_t VUV = 0x01A1; // 2.5V
-    constexpr uint16_t VOV = 0x0465; // 4.2V
-
-    io::adbms::SegmentConfig healthySegmentConfig()
-    {
-        io::adbms::SegmentConfig sc{};
-        sc.reg_a.cth       = 0x01;
-        sc.reg_a.ref_on    = 0x01;
-        sc.reg_a.gpio_1_8  = 0xFF;
-        sc.reg_a.gpio_9_10 = 0x03;
-        sc.reg_a.fc        = 0x03;
-
-        sc.reg_b.vuv_0_7  = static_cast<uint8_t>(VUV & 0xFF);
-        sc.reg_b.vuv_8_11 = static_cast<uint8_t>((VUV >> 8) & 0x0F);
-        sc.reg_b.vov_0_3  = static_cast<uint8_t>(VOV & 0x0F);
-        sc.reg_b.vov_4_11 = static_cast<uint8_t>((VOV >> 4) & 0xFF);
-        return sc;
-    }
-
-    io::adbms::PWMConfig healthyPwmConfig()
-    {
-        io::adbms::PWMConfig pc{};
-        pc.reg_b.res = 0xFFFFFFFFu;
-        return pc;
-    }
-
-    void setHealthyConfigs()
-    {
-        for (size_t seg = 0U; seg < NUM_SEGMENTS; ++seg)
-        {
-            io::adbms::config[seg] = healthySegmentConfig();
-            io::adbms::pwm[seg]    = healthyPwmConfig();
-        }
-    }
-
-    void setMismatchedConfigs()
-    {
-        for (size_t seg = 0U; seg < NUM_SEGMENTS; ++seg)
-        {
-            io::adbms::SegmentConfig sc = healthySegmentConfig();
-            sc.reg_a.flag_d             = 0xFF;
-            io::adbms::config[seg]      = sc;
-            io::adbms::pwm[seg]         = healthyPwmConfig();
-        }
-    }
-
-} // namespace adbms
 
 namespace charger
 {

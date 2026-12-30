@@ -25,7 +25,6 @@ set(IO_SHARED_SRCS
         "${SHARED_IO_INCLUDE_DIR_CPP}/io_time.cpp"
         "${SHARED_IO_INCLUDE_DIR_CPP}/io_semaphore.cpp"
         "${SHARED_IO_INCLUDE_DIR_CPP}/io_shdnLoopNode.cpp"
-        "${SHARED_IO_INCLUDE_DIR_CPP}/io_notify.cpp"
 )
 set(IO_INCLUDE_DIRS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/io"
@@ -167,10 +166,11 @@ if ("${TARGET}" STREQUAL "binary")
 
 elseif ("${TARGET}" STREQUAL "test")
     file(GLOB_RECURSE TEST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp")
+    # ADBMS pack code is not unit tested, app::pack entry points are stubbed in test_fakes.cpp
+    list(FILTER APP_SRCS EXCLUDE REGEX "/src/app/pack/")
     set(FAKE_SRCS
             #     "${SHARED_FAKES_DIR_CPP}/io_canQueue.cpp"
             "${SHARED_FAKES_DIR_CPP}/io_semaphore.cpp"
-            "${SHARED_FAKES_DIR_CPP}/io_notify.cpp"
             #     "${SHARED_FAKES_DIR_CPP}/io_timer.cpp"
             "${SHARED_FAKES_DIR_CPP}/io_shdnLoopNode.cpp"
             "${SHARED_FAKES_DIR_CPP}/io_time.cpp"

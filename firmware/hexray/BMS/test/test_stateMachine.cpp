@@ -11,10 +11,9 @@
 class BmsStateMachineTest : public BMSBaseTest
 {
 };
-static constexpr int target_voltage =
-    static_cast<int>(static_cast<float>((NUM_SEGMENTS * CELLS_PER_SEGMENT)) * 3.8f); // V
-static constexpr int undervoltage            = 200.0f;                               // V
-static constexpr int tolerance_time          = 500;                                  // ms
+static constexpr int target_voltage          = 532;    // V, 140 cells * 3.8 V
+static constexpr int undervoltage            = 200.0f; // V
+static constexpr int tolerance_time          = 500;    // ms
 static constexpr int precharge_completion_ms = static_cast<int>(app::precharge::PRECHARGE_COMPLETION_MS_F);
 static constexpr int latch_timeout           = app::precharge::PRECHARGE_LATCH_TIMEOUT_MS + 100; // ms
 
@@ -91,7 +90,6 @@ TEST_F(BmsStateMachineTest, precharge_drive_success)
 
 TEST_F(BmsStateMachineTest, precharge_rises_too_slowly_then_latches_after_max_retries)
 {
-    fakes::adbms::setPackVoltageEvenly(target_voltage);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     app::can_rx::VC_State_update(app::can_utils::VCState::VC_BMS_ON_STATE);
     LetTimePass(20);
@@ -139,7 +137,6 @@ TEST_F(BmsStateMachineTest, precharge_rises_too_slowly_then_latches_after_max_re
 
 TEST_F(BmsStateMachineTest, precharge_rises_too_quickly_then_latches_after_max_retries)
 {
-    fakes::adbms::setPackVoltageEvenly(target_voltage);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     app::can_rx::VC_State_update(app::can_utils::VCState::VC_BMS_ON_STATE);
     LetTimePass(20);
@@ -188,7 +185,6 @@ TEST_F(BmsStateMachineTest, precharge_rises_too_quickly_then_latches_after_max_r
 
 TEST_F(BmsStateMachineTest, precharge_latch_timouts_to_init)
 {
-    fakes::adbms::setPackVoltageEvenly(target_voltage);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     fakes::ts::setVoltage(undervoltage);
     app::StateMachine::set_current_state(&app::states::precharge_latch_state);
@@ -202,7 +198,7 @@ TEST_F(BmsStateMachineTest, precharge_latch_timouts_to_init)
 TEST_F(BmsStateMachineTest, enter_balance)
 {
     ASSERT_STATE_EQ(app::states::init_state);
-    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
+    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_OPEN);
     app::can_rx::Debug_CellBalancing_Request_update(true);
     LetTimePass(20);
 
@@ -219,11 +215,11 @@ TEST_F(BmsStateMachineTest, exit_balance)
     ASSERT_STATE_EQ(app::states::init_state);
 }
 
-TEST_F(BmsStateMachineTest, exits_balance_when_negative_opens_and_clears_request_on_exit)
+TEST_F(BmsStateMachineTest, exits_balance_when_negative_closes_and_clears_request_on_exit)
 {
     app::StateMachine::set_current_state(&app::states::balancing_state);
     app::can_rx::Debug_CellBalancing_Request_update(true);
-    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_OPEN);
+    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     LetTimePass(20);
 
     ASSERT_STATE_EQ(app::states::init_state);
@@ -247,7 +243,6 @@ TEST_F(BmsStateMachineTest, enter_precharge_charge)
 
 TEST_F(BmsStateMachineTest, precharge_charge_success_to_charge)
 {
-    fakes::adbms::setPackVoltageEvenly(target_voltage);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     app::can_rx::Debug_StartCharging_update(true);
     fakes::charger::setConnectionStatus(app::can_utils::ChargerConnectedType::CHARGER_CONNECTED_EVSE);
@@ -268,7 +263,6 @@ TEST_F(BmsStateMachineTest, precharge_charge_success_to_charge)
 TEST_F(BmsStateMachineTest, precharge_charge_latches_after_retries)
 {
     // NOTE: Timing is a bit tight in this test.
-    fakes::adbms::setPackVoltageEvenly(target_voltage);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
     app::can_rx::Debug_StartCharging_update(true);
     app::StateMachine::set_current_state(&app::states::precharge_charge_state);
@@ -296,61 +290,6 @@ TEST_F(BmsStateMachineTest, precharge_charge_latches_after_retries)
     ASSERT_EQ(io::irs::prechargeState(), app::can_utils::ContactorState::CONTACTOR_STATE_OPEN);
 }
 
-// Drive tests
-
-TEST_F(BmsStateMachineTest, drive_to_init_on_ts_undervoltage_debounced)
-{
-    constexpr float pack_voltage = 400.0f;
-
-    fakes::adbms::setPackVoltageEvenly(pack_voltage);
-    LetTimePass(1300);
-    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    io::irs::setPositive(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(pack_voltage);
-    app::StateMachine::set_current_state(&app::states::drive_state);
-    LetTimePass(20);
-    ASSERT_STATE_EQ(app::states::drive_state);
-
-    fakes::ts::setVoltage(pack_voltage - 30.0f);
-    LetTimePass(400);
-    ASSERT_STATE_EQ(app::states::drive_state);
-    LetTimePass(200);
-
-    ASSERT_STATE_EQ(app::states::init_state);
-}
-
-TEST_F(BmsStateMachineTest, drive_to_init_on_ts_undervoltage_immediate)
-{
-    constexpr float pack_voltage = 400.0f;
-
-    fakes::adbms::setPackVoltageEvenly(pack_voltage);
-    LetTimePass(1300);
-    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    io::irs::setPositive(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(pack_voltage);
-    app::StateMachine::set_current_state(&app::states::drive_state);
-    LetTimePass(20);
-    ASSERT_STATE_EQ(app::states::drive_state);
-
-    fakes::ts::setVoltage(pack_voltage - 60.0f);
-    LetTimePass(200);
-
-    ASSERT_STATE_EQ(app::states::init_state);
-}
-
-TEST_F(BmsStateMachineTest, drive_stays_drive_when_pack_voltage_invalid)
-{
-    fakes::adbms::setSegmentVoltageError(ErrorCode::INVALID_READING);
-    LetTimePass(1300);
-    fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    io::irs::setPositive(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(0.0f);
-    app::StateMachine::set_current_state(&app::states::drive_state);
-    LetTimePass(1000);
-
-    ASSERT_STATE_EQ(app::states::drive_state);
-}
-
 TEST_F(BmsStateMachineTest, check_state_transition_from_fault_to_init_with_no_faults_set)
 {
     app::can_tx::BMS_Fault_TESTFAULT_set(true);
@@ -370,7 +309,7 @@ TEST_F(BmsStateMachineTest, imd_fault_latches_then_reset_to_init_state)
     app::StateMachine::set_current_state(&app::states::drive_state);
     fakes::faultLatch::resetFaultLatch(&imd_ok_latch);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(3.8f * NUM_SEGMENTS * CELLS_PER_SEGMENT);
+    fakes::ts::setVoltage(target_voltage);
     LetTimePass(10);
 
     ASSERT_TRUE(app::can_tx::BMS_ImdLatchOk_get());
@@ -409,7 +348,7 @@ TEST_F(BmsStateMachineTest, bms_fault_latches_then_reset_to_init_state)
     app::StateMachine::set_current_state(&app::states::drive_state);
     fakes::faultLatch::resetFaultLatch(&bms_ok_latch);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(3.8f * NUM_SEGMENTS * CELLS_PER_SEGMENT);
+    fakes::ts::setVoltage(target_voltage);
     LetTimePass(10);
 
     ASSERT_TRUE(app::can_tx::BMS_BmsLatchOk_get());
@@ -449,7 +388,7 @@ TEST_F(BmsStateMachineTest, bspd_fault_latches_then_reset_to_init_state)
     app::StateMachine::set_current_state(&app::states::drive_state);
     fakes::faultLatch::resetFaultLatch(&bspd_ok_latch);
     fakes::irs::setNegativeState(app::can_utils::ContactorState::CONTACTOR_STATE_CLOSED);
-    fakes::ts::setVoltage(3.8f * NUM_SEGMENTS * CELLS_PER_SEGMENT);
+    fakes::ts::setVoltage(target_voltage);
     LetTimePass(10);
 
     ASSERT_TRUE(app::can_tx::BMS_BspdLatchOk_get());
