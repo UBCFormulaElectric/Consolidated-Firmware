@@ -67,6 +67,11 @@ namespace
 
     std::array<uint8_t, NUM_EFUSE_CHANNELS> retries_{};
 
+    // NOTE: the efuses are also held off for 1s after every VC reset, before this code runs. That is a bandaid for
+    // CRIT's 5V rail not always restarting after a short 24V cut. It lives in main() in VC/src/cubemx/Src/main.c (app)
+    // and VC/boot/cubemx/Src/main.c (bootloader). See the comments there before changing power-on timing.
+    // It does NOT cover the retry below, which can turn an efuse off and back on about 10ms later when its timeout is
+    // 0 (like front_efuse, which powers CRIT).
     void sequenceWhileIdle()
     {
         for (size_t ch = 0; ch < NUM_EFUSE_CHANNELS; ch++)

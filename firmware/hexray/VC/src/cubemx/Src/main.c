@@ -134,6 +134,14 @@ int main(void)
     PeriphCommonClock_Config();
 
     /* USER CODE BEGIN SysInit */
+    // BANDAID: hold every efuse output off for 1s after a reset, so CRIT's 5V rail comes back.
+    // Resetting the VC cuts CRIT's 24V. If it returns too quickly, CRIT's 5V buck sometimes doesn't restart, and CRIT
+    // stays dead until its power is cut again. The root cause is in hardware and hasn't been found yet.
+    // The efuse enable pins aren't driven until MX_GPIO_Init(), so waiting before it keeps the efuses off.
+    // Tested on the car: CRIT came back after 10/10 quick VC resets with 1s. It still failed with 0.5s.
+    // This also delays every VC start by 1s, including after a watchdog reset.
+    // The VC bootloader has the same delay (VC/boot/cubemx/Src/main.c). Remove both once the hardware is fixed.
+    HAL_Delay(1000);
 
     /* USER CODE END SysInit */
 
