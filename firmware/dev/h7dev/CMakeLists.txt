@@ -16,6 +16,7 @@ file(GLOB EMBEDDED_SRCS CONFIGURE_DEPENDS
 list(APPEND EMBEDDED_SRCS
         "${SHARED_APP_INCLUDE_DIR}/app_crc8.c"
         "${SHARED_HW_INCLUDE_DIR_CPP}/hw_hardFaultHandler.cpp"
+        "${SHARED_HW_INCLUDE_DIR_CPP}/hw_mpu.cpp"
         "${SHARED_HW_INCLUDE_DIR_CPP}/hw_bootup.cpp"
         "${SHARED_HW_INCLUDE_DIR_CPP}/hw_uart.cpp"
         "${SHARED_HW_INCLUDE_DIR_CPP}/hw_sd.cpp"

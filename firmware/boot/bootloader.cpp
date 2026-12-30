@@ -11,6 +11,7 @@
 #include "hw_flash.hpp"
 #include "hw_hal.hpp"
 #include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 #include "hw_utils.hpp"
 
 #include "util_errorCodes.hpp"
@@ -173,6 +174,9 @@ void bootloader::preInit()
                                  .context       = hw::bootup::BootContext::NONE,
                                  ._unused       = 0xFFFF,
                                  .context_value = 0 });
+
+    // Only reached when staying in the bootloader, so the app always starts with the MPU off.
+    hw::mpu::init();
 }
 
 void bootloader::init(config &boot_config)

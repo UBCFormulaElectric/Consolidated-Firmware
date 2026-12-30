@@ -5,6 +5,7 @@
 #include "hw_usb.hpp"
 #include "hw_rtosTaskHandler.hpp"
 #include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 #include "hw_gpios.hpp"
 #include "hw_spis.hpp"
 #include "hw_adcs.hpp"
@@ -136,7 +137,11 @@ static hw::rtos::StaticTask                        TaskChimera(
     [](void *) { chimera_v2::task(fsm_config); },
     chimeraStack);
 
-void tasks_preInit() {}
+void tasks_preInit()
+{
+    hw_hardFaultHandler_init();
+    hw::mpu::init();
+}
 
 char USBD_PRODUCT_STRING_FS[] = "fsm";
 

@@ -1,8 +1,12 @@
 #include "hw_adcs.hpp"
 #include "main.h"
+#include "util_utils.hpp"
 
-constexpr hw::adcchip<6> Adc_Chip1{ hadc1, htim3 };
-constexpr hw::adcchip<5> Adc_Chip2{ hadc2, htim3 };
+DMA_BUFFER static hw::RawAdcBuf<6> adc1_raw;
+DMA_BUFFER static hw::RawAdcBuf<5> adc2_raw;
+
+constexpr hw::adcchip<6> Adc_Chip1{ hadc1, htim3, adc1_raw };
+constexpr hw::adcchip<5> Adc_Chip2{ hadc2, htim3, adc2_raw };
 
 constexpr hw::adc adc_rr_pump   = Adc_Chip1.getChannel(0); // rank 1, ADC1_INP8,  PC5, RR_PUMP_I_SNS
 constexpr hw::adc adc_rl_pump   = Adc_Chip1.getChannel(1); // rank 2, ADC1_INP9,  PB0, RL_PUMP_I_SNS

@@ -1,8 +1,12 @@
 #include "hw_adcs.hpp"
 #include "main.h"
+#include "util_utils.hpp"
 
-constexpr hw::adcchip<7> adc1{ hadc1, htim3 };
-constexpr hw::adcchip<1> adc3{ hadc3, htim3 };
+DMA_BUFFER static hw::RawAdcBuf<7> adc1_raw;
+DMA_BUFFER static hw::RawAdcBuf<1> adc3_raw;
+
+constexpr hw::adcchip<7> adc1{ hadc1, htim3, adc1_raw };
+constexpr hw::adcchip<1> adc3{ hadc3, htim3, adc3_raw };
 
 constexpr hw::adc fan_isns       = adc1.getChannel(0);
 constexpr hw::adc ts_vsense_p    = adc1.getChannel(1);

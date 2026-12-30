@@ -8,6 +8,7 @@
 #include "hw_usb.hpp"
 #include "hw_rtosTaskHandler.hpp"
 #include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 #include <rsm.pb.h>
 #include <cassert>
 
@@ -138,12 +139,15 @@ static hw::rtos::StaticTask                        TaskChimera(
     [](void *) { chimera_v2::task(rsm_config); },
     chimeraStack);
 
-void tasks_preInit() {}
+void tasks_preInit()
+{
+    hw_hardFaultHandler_init();
+    hw::mpu::init();
+}
 char USBD_PRODUCT_STRING_FS[] = "rsm";
 
 [[noreturn]] void tasks_init()
 {
-    hw_hardFaultHandler_init();
     adcchipsInit();
     assert(hw::usb::init());
     d_p_pullup.writePin(true); // enable USB D+ pullup

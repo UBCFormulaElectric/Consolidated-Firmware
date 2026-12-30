@@ -9,6 +9,7 @@
 #include "io_canQueues.hpp"
 #include "hw_hardFaultHandler.hpp"
 #include "hw_rtosTaskHandler.hpp"
+#include "hw_mpu.hpp"
 #include "main.h"
 #include <assert.h>
 #include <cmsis_os2.h>
@@ -52,11 +53,16 @@ static hw::rtos::StaticTask TaskCanRx(osPriorityBelowNormal, "TaskCanRx", tasks_
 static hw::rtos::StaticTask TaskCanTx(osPriorityBelowNormal, "TaskCanTx", tasks_canTx, TaskCanTxStack);
 static hw::rtos::StaticTask TaskDefault(osPriorityAboveNormal, "TaskDefault", tasks_default, TaskDefaultStack);
 
+void tasks_preInit()
+{
+    hw_hardFaultHandler_init();
+    hw::mpu::init();
+}
+
 [[noreturn]] void tasks_init()
 {
     SEGGER_SYSVIEW_Conf();
     LOG_INFO("h7dev reset!");
-    hw_hardFaultHandler_init();
     hw::can::fdcan1.init();
     hw::can::fdcan2.init();
     can_tx_queue.init();

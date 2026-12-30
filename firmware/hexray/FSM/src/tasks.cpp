@@ -18,6 +18,7 @@
 #include "hw_resetReason.hpp"
 #include "hw_adcs.hpp"
 #include "hw_runTimeStat.hpp"
+#include "hw_mpu.hpp"
 
 constexpr size_t         TASK_COUNT = 5;
 [[noreturn]] static void tasks_run1Hz(void *arg);
@@ -196,8 +197,11 @@ static void FSM_StartAllTasks()
 
 void tasks_preInit()
 {
+#ifdef BOOTLOAD
     hw::bootup::enableInterruptsForApp();
+#endif
     hw_hardFaultHandler_init();
+    hw::mpu::init();
 }
 
 [[noreturn]] void tasks_init()

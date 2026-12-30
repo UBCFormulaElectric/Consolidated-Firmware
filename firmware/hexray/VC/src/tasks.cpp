@@ -25,6 +25,7 @@
 #include "hw_watchdog.hpp"
 #include "hw_resetReason.hpp"
 #include "hw_runTimeStat.hpp"
+#include "hw_mpu.hpp"
 
 [[noreturn]] static void tasks_run1Hz(void *arg);
 [[noreturn]] static void tasks_run100Hz(void *arg);
@@ -273,7 +274,10 @@ static void VC_StartAllTasks()
 void tasks_preInit()
 {
     hw_hardFaultHandler_init();
+#ifdef BOOTLOAD
     hw::bootup::enableInterruptsForApp();
+#endif
+    hw::mpu::init();
 }
 
 void tasks_init()

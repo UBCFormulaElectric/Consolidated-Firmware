@@ -13,6 +13,8 @@ namespace hw
 {
 template <size_t NUM_ADC_CHANNELS> class adcchip;
 
+template <size_t NUM_ADC_CHANNELS> using RawAdcBuf = std::array<uint16_t, NUM_ADC_CHANNELS>;
+
 class adc
 {
     const volatile float &voltage_source;
@@ -82,16 +84,31 @@ template <size_t NUM_ADC_CHANNELS> class adcchip
     }
 
   private:
-    ADC_HandleTypeDef                             &hadc;
-    TIM_HandleTypeDef                             &htim;
-    mutable std::array<float, NUM_ADC_CHANNELS>    adc_voltages{};
-    mutable std::array<uint16_t, NUM_ADC_CHANNELS> raw_adc_values{};
+    ADC_HandleTypeDef                          &hadc;
+    TIM_HandleTypeDef                          &htim;
+    mutable std::array<float, NUM_ADC_CHANNELS> adc_voltages{};
+
+#ifdef STM32H733xx
+    // H7 has data cache so the DMA buffer must be passed in from a non-cacheable memory section
+    RawAdcBuf<NUM_ADC_CHANNELS> &raw_adc_values;
+
+  public:
+    consteval explicit adcchip(
+        ADC_HandleTypeDef           &in_hadc,
+        TIM_HandleTypeDef           &in_htim,
+        RawAdcBuf<NUM_ADC_CHANNELS> &dma_buffer)
+      : hadc(in_hadc), htim(in_htim), raw_adc_values(dma_buffer){};
+#else
+    mutable RawAdcBuf<NUM_ADC_CHANNELS> raw_adc_values{};
 
   public:
     consteval explicit adcchip(ADC_HandleTypeDef &in_hadc, TIM_HandleTypeDef &in_htim) : hadc(in_hadc), htim(in_htim){};
+#endif
 
     [[nodiscard]] result<void> init(const bool start_timer = true) const
     {
+        raw_adc_values.fill(0);
+
 #if defined(STM32H733xx)
         RETURN_IF_ERR_SILENT(hw::utils::convertHalStatus(
             HAL_ADCEx_Calibration_Start(&hadc, ADC_CALIB_OFFSET_LINEARITY, ADC_SINGLE_ENDED)));

@@ -3,6 +3,7 @@
 #include "hw_gpios.hpp"
 #include "hw_adcs.hpp"
 #include "hw_hardFaultHandler.hpp"
+#include "hw_mpu.hpp"
 #include "hw_spis.hpp"
 #include "hw_usb.hpp"
 #include "hw_pwms.hpp"
@@ -176,6 +177,7 @@ static hw::rtos::StaticTask                        TaskChimera(
 void tasks_preInit()
 {
     hw_hardFaultHandler_init();
+    hw::mpu::init();
 }
 char USBD_PRODUCT_STRING_FS[] = "bms";
 
