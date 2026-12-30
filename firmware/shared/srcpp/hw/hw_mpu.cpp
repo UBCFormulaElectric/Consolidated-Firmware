@@ -96,21 +96,21 @@ void init()
     HAL_MPU_ConfigRegion(&null_guard);
 
     // Region 5:
-    // DMA buffers are normal, non-cacheable memory that cannot execute instructions
+    // DMA buffers and the boot request are normal, non-cacheable memory that cannot execute instructions
     // Covers 0x24000000-0x24000FFF and overrides region 2
-    MPU_Region_InitTypeDef dma_buffers{};
-    dma_buffers.Enable           = MPU_REGION_ENABLE;
-    dma_buffers.Number           = MPU_REGION_NUMBER5;
-    dma_buffers.BaseAddress      = 0x24000000;
-    dma_buffers.Size             = MPU_REGION_SIZE_4KB;
-    dma_buffers.SubRegionDisable = 0x00;
-    dma_buffers.TypeExtField     = MPU_TEX_LEVEL1;
-    dma_buffers.AccessPermission = MPU_REGION_FULL_ACCESS;
-    dma_buffers.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
-    dma_buffers.IsShareable      = MPU_ACCESS_SHAREABLE;
-    dma_buffers.IsCacheable      = MPU_ACCESS_NOT_CACHEABLE;
-    dma_buffers.IsBufferable     = MPU_ACCESS_NOT_BUFFERABLE;
-    HAL_MPU_ConfigRegion(&dma_buffers);
+    MPU_Region_InitTypeDef noncacheable{};
+    noncacheable.Enable           = MPU_REGION_ENABLE;
+    noncacheable.Number           = MPU_REGION_NUMBER5;
+    noncacheable.BaseAddress      = 0x24000000;
+    noncacheable.Size             = MPU_REGION_SIZE_4KB;
+    noncacheable.SubRegionDisable = 0x00;
+    noncacheable.TypeExtField     = MPU_TEX_LEVEL1;
+    noncacheable.AccessPermission = MPU_REGION_FULL_ACCESS;
+    noncacheable.DisableExec      = MPU_INSTRUCTION_ACCESS_DISABLE;
+    noncacheable.IsShareable      = MPU_ACCESS_SHAREABLE;
+    noncacheable.IsCacheable      = MPU_ACCESS_NOT_CACHEABLE;
+    noncacheable.IsBufferable     = MPU_ACCESS_NOT_BUFFERABLE;
+    HAL_MPU_ConfigRegion(&noncacheable);
 
     // HAL_MPU_Enable() is not used because it also enables MemManage, which would send MPU faults to its own handler.
     // With MemManage off, MPU faults trigger HardFault.

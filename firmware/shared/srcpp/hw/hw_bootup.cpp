@@ -9,10 +9,6 @@ void hw::bootup::setBootRequest(const BootRequest request)
     boot_request.request.context       = request.context;
     boot_request.request._unused       = request._unused;
     boot_request.request.context_value = request.context_value;
-#ifdef STM32H733xx
-    // Make sure write back occures otherwise cached boot request is lost on reset
-    SCB_CleanDCache_by_Addr((uint32_t *)&boot_request, sizeof(boot_request));
-#endif
 }
 
 hw::bootup::BootRequest hw::bootup::getBootRequest()
