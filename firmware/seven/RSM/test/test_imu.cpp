@@ -31,7 +31,7 @@ TEST_F(RSMImuTest, Accel_Gyro_Test)
     EXPECT_FALSE(app::can_tx::RSM_Info_ImuDataBad_get());
 }
 
-//Todo: Check with an assert whether the can sent an error message
+// Todo: Check with an assert whether the can sent an error message
 TEST_F(RSMImuTest, Bad_Data_OutOfRange_Test)
 {
     io::imus::imu_rear.set_AccelX(-20.0f);
@@ -49,7 +49,6 @@ TEST_F(RSMImuTest, Bad_Data_OutOfRange_Test)
     ASSERT_FLOAT_EQ(10.0f, app::can_tx::RSM_GyroZ_get());
     EXPECT_TRUE(app::can_tx::RSM_Info_ImuDataBad_get());
 }
-
 
 TEST_F(RSMImuTest, Bad_Data_Null_Test)
 {
